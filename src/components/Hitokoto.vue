@@ -78,6 +78,7 @@ onMounted(() => {
       display: -webkit-box;
       -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
+      line-clamp: 3;
     }
     .from {
       margin-top: 10px;
