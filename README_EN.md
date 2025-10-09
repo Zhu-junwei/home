@@ -29,7 +29,6 @@ Simple little homepage, had enough of the original one and made a new one
 - [x] Date and time
 - [x] Live weather
 - [x] Time progress bar
-- [x] Music player
 - [x] Mobile adaptation
 
 * [ ] Player cancels using Aplayer
@@ -59,32 +58,6 @@ pnpm build
 ```
 
 > Once the build is complete, the files in the `dist` folder can be uploaded to the server or imported and automatically deployed with one click using a hosting platform such as `Vercel`.
-
-### Weather
-
-Weather and area access requires `高德开放平台` related API
-
-- Go to [高德开放平台控制台](https://console.amap.com/dev/index) to create a `Key` of type `Web Service` and fill the `Key` into `VITE_WEATHER_KEY` in `.env` 
-
-It can also be replaced by other methods
-
-### Music
-
->This project uses the `Aplayer` music player based on `MetingJS` for quick song list customization  
->*Only supported in **Mainland China**
-
-Please change the song related parameters in the `.env` file to customize the song list
-
-```bash
-# Songs API address
-VITE_SONG_API = "https://api-meting.imsyy.top"
-# Song server ( netease-netease, tencent-qq music )
-VITE_SONG_SERVER = "netease"
-# Playback type ( song-song, playlist-playlist, album-album, search-search, artist-artist )
-VITE_SONG_TYPE = "playlist"
-# Playback ID
-VITE_SONG_ID = "7452421335"
-```
 
 ### Fonts
 
