@@ -22,7 +22,6 @@
         </span>
         <!-- 站点备案 -->
         <span>
-          &amp;
           <a v-if="siteIcp" href="https://beian.miit.gov.cn" target="_blank">
             {{ siteIcp }}
           </a>
@@ -50,7 +49,7 @@ const siteIcp = ref(import.meta.env.VITE_SITE_ICP);
 const siteAuthor = ref(import.meta.env.VITE_SITE_AUTHOR);
 const siteUrl = computed(() => {
   const url = import.meta.env.VITE_SITE_URL;
-  if (!url) return "https://www.imsyy.top";
+  if (!url) return "#";
   // 判断协议前缀
   if (!url.startsWith("http://") && !url.startsWith("https://")) {
     return "//" + url;
@@ -69,7 +68,6 @@ const siteUrl = computed(() => {
   line-height: 46px;
   text-align: center;
   z-index: 0;
-  font-size: 14px;
   // 文字不换行
   word-break: keep-all;
   white-space: nowrap;
@@ -77,9 +75,7 @@ const siteUrl = computed(() => {
     animation: fade 0.3s;
   }
   &.blur {
-    backdrop-filter: blur(10px);
-    background: rgb(0 0 0 / 25%);
-    font-size: 16px;
+    font-size: 12px;
   }
   .fade-enter-active,
   .fade-leave-active {
@@ -100,6 +96,13 @@ const siteUrl = computed(() => {
     .hidden {
       display: none;
     }
+  }
+  a {
+    color: #409eff;
+    text-decoration: none;
+  }
+  a:hover {
+    color: #66b1ff;
   }
 }
 </style>
