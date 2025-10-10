@@ -45,7 +45,7 @@ const closeShow = ref(false);
   height: 80%;
   max-width: 50%;
   position: relative;
-  animation: fade 0.5s;
+  animation: fade 0.2s;
 
   &:hover {
     transform: scale(1);
