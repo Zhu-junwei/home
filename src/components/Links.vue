@@ -34,7 +34,7 @@
           </el-col>
         </el-row>
       </SwiperSlide>
-      <div class="swiper-pagination" />
+      <div v-if="siteLinksList.length > 1" class="swiper-pagination" />
     </Swiper>
   </div>
 </template>
