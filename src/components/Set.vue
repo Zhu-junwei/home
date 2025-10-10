@@ -70,6 +70,8 @@ const radioChange = () => {
 
     :deep(.el-collapse-item__wrap) {
       border-color: transparent;
+      transition-duration: .1s;
+      transition-timing-function: ease-in-out;
 
       .el-collapse-item__content {
         padding: 20px;
