@@ -8,5 +8,10 @@
     "icon": "Tv",
     "name": "影视",
     "link": "https://tv.900198.xyz/"
+  },
+  {
+    "icon": "Database",
+    "name": "drawdb",
+    "link": "https://drawdb.900198.xyz/"
   }
 ]
