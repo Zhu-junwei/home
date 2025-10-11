@@ -2,8 +2,7 @@
   <div :class="store.mobileOpenState ? 'right' : 'right hidden'">
     <!-- 移动端 Logo -->
     <div class="logo text-hidden" @click="store.mobileFuncState = !store.mobileFuncState">
-      <span class="bg">{{ siteUrl[0] }}</span>
-      <span class="sm">.{{ siteUrl[1] }}</span>
+      <div class="name">{{ siteName }}</div>
     </div>
     <!-- 功能区 -->
     <Func />
@@ -29,6 +28,7 @@ const siteUrl = computed(() => {
   }
   return url.split(".");
 });
+const siteName = import.meta.env.VITE_SITE_NAME;
 </script>
 
 <style lang="scss" scoped>

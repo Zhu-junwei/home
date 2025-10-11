@@ -4,9 +4,8 @@
     <!-- Logo -->
     <div class="logo">
       <img class="logo-img" :src="siteLogo" alt="logo" />
-      <div :class="{ name: true, 'text-hidden': true, long: siteUrl[0].length >= 6 }">
-        <span class="bg">{{ siteUrl[0] }}</span>
-        <span class="sm">.{{ siteUrl[1] }}</span>
+      <div :class="{ name: true, 'text-hidden': true, long: siteName.length >= 6 }">
+        <span class="bg">{{ siteName }}</span>
       </div>
     </div>
     <!-- 简介 -->
@@ -38,17 +37,7 @@ const store = mainStore();
 
 // 主页站点logo
 const siteLogo = import.meta.env.VITE_SITE_MAIN_LOGO;
-// 站点链接
-const siteUrl = computed(() => {
-  const url = import.meta.env.VITE_SITE_URL;
-  if (!url) return "imsyy.top".split(".");
-  // 判断协议前缀
-  if (url.startsWith("http://") || url.startsWith("https://")) {
-    const urlFormat = url.replace(/^(https?:\/\/)/, "");
-    return urlFormat.split(".");
-  }
-  return url.split(".");
-});
+const siteName = import.meta.env.VITE_SITE_NAME;
 
 // 简介区域文字
 const descriptionText = reactive({
@@ -101,20 +90,12 @@ watch(
     }
     .name {
       width: 100%;
-      padding-left: 22px;
+      padding-left: 40px;
       transform: translateY(-8px);
       font-family: "Pacifico-Regular";
 
       .bg {
-        font-size: 5rem;
-      }
-
-      .sm {
-        margin-left: 6px;
-        font-size: 2rem;
-        @media (min-width: 721px) and (max-width: 789px) {
-          display: none;
-        }
+        font-size: 4rem;
       }
     }
     @media (max-width: 768px) {
