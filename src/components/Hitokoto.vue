@@ -7,7 +7,12 @@
     <Transition name="el-fade-in-linear" mode="out-in">
       <div :key="hitokotoData.text" class="content" @click="updateHitokoto">
         <span class="text">{{ hitokotoData.text }}</span>
-        <span class="from">-「&nbsp;{{ hitokotoData.from }}&nbsp;」</span>
+        <span class="from">-
+          <span v-if="hitokotoData.from_who && hitokotoData.from_who !== hitokotoData.from">
+            &nbsp;{{ hitokotoData.from_who }}
+          </span>
+        「&nbsp;{{ hitokotoData.from }}&nbsp;」
+        </span>
       </div>
     </Transition>
   </div>
@@ -25,6 +30,7 @@ const store = mainStore();
 const hitokotoData = reactive({
   text: "这里应该显示一句话",
   from: "無名",
+  from_who: "",
 });
 
 // 获取一言数据
@@ -33,6 +39,7 @@ const getHitokotoData = async () => {
     const result = await getHitokoto();
     hitokotoData.text = result.hitokoto;
     hitokotoData.from = result.from;
+    hitokotoData.from_who = result.from_who;
   } catch (error) {
     ElMessage({
       message: "一言获取失败",
@@ -43,6 +50,7 @@ const getHitokotoData = async () => {
     });
     hitokotoData.text = "这里应该显示一句话";
     hitokotoData.from = "無名";
+    hitokotoData.from_who = "";
   }
 };
 
@@ -81,10 +89,10 @@ onMounted(() => {
       line-clamp: 3;
     }
     .from {
-      margin-top: 10px;
+      margin-top: 12px;
       font-weight: bold;
       align-self: flex-end;
-      font-size: 1.1rem;
+      font-size: 1rem;
     }
   }
 }

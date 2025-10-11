@@ -13,5 +13,10 @@
     "icon": "Database",
     "name": "drawdb",
     "link": "https://drawdb.900198.xyz/"
+  },
+  {
+    "icon": "Pen",
+    "name": "白板",
+    "link": "https://excalidraw.900198.xyz/"
   }
 ]
