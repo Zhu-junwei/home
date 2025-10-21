@@ -69,8 +69,9 @@ a:hover {
 // 卡片样式
 .cards {
   border-radius: 6px;
+  cursor: pointer;
   background-color: #00000040;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(1px);
   transform: scale(1);
   transition:
     backdrop-filter 0.3s,
@@ -193,29 +194,6 @@ a:hover {
 @media (min-width: 910px) and (max-width: 1200px) {
   .sm-hidden {
     display: none;
-  }
-}
-
-// 自定义鼠标
-#cursor {
-  position: fixed;
-  width: 18px;
-  height: 18px;
-  background: #fff;
-  border-radius: 25px;
-  opacity: 0.25;
-  z-index: 10086;
-  pointer-events: none;
-  transition: 0.2s ease-in-out;
-  transition-property: background, opacity, transform;
-
-  &.hidden {
-    opacity: 0;
-  }
-
-  &.active {
-    opacity: 0.5;
-    transform: scale(0.5);
   }
 }
 
