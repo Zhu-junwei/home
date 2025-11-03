@@ -92,7 +92,7 @@ watch(
       width: 100%;
       padding-left: 40px;
       transform: translateY(-8px);
-      font-family: "Pacifico-Regular";
+      // font-family: "Pacifico-Regular";
 
       .bg {
         font-size: 4rem;

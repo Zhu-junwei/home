@@ -38,7 +38,6 @@ const siteName = import.meta.env.VITE_SITE_NAME;
   margin-left: 0.75rem;
   .logo {
     width: 100%;
-    font-family: "Pacifico-Regular";
     font-size: 2.25rem;
     position: fixed;
     top: 6%;
