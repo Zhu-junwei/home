@@ -34,7 +34,7 @@
 </template>
 
 <script setup>
-import { helloInit, checkDays } from "@/utils/getTime.js";
+import { checkDays } from "@/utils/getTime.js";
 import { HamburgerButton, CloseSmall } from "@icon-park/vue-next";
 import { mainStore } from "@/store";
 import { Icon } from "@vicons/utils";
@@ -57,8 +57,6 @@ const getWidth = () => {
 // 加载完成事件
 const loadComplete = () => {
   nextTick(() => {
-    // 欢迎提示
-    helloInit();
     // 默哀模式
     checkDays();
   });
