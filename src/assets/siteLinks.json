@@ -10,6 +10,11 @@
     "link": "https://tv.900198.xyz/"
   },
   {
+    "icon": "CloudDownloadAlt",
+    "name": "云盘",
+    "link": "https://openlist.900198.xyz/"
+  },
+  {
     "icon": "Database",
     "name": "drawdb",
     "link": "https://drawdb.900198.xyz/"
@@ -18,5 +23,10 @@
     "icon": "Pen",
     "name": "白板",
     "link": "https://excalidraw.900198.xyz/"
+  },
+  {
+    "icon": "Key",
+    "name": "JetBrains激活",
+    "link": "https://jb.900198.xyz/"
   }
 ]
