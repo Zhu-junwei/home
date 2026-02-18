@@ -20,13 +20,18 @@
     "link": "https://drawdb.900198.xyz/"
   },
   {
-    "icon": "Pen",
-    "name": "白板",
-    "link": "https://excalidraw.900198.xyz/"
+    "icon": "Link",
+    "name": "订阅转换",
+    "link": "https://sublink.900198.xyz/"
   },
   {
     "icon": "Key",
     "name": "JetBrains激活",
     "link": "https://jb.900198.xyz/"
+  },
+  {
+    "icon": "Pen",
+    "name": "白板",
+    "link": "https://excalidraw.900198.xyz/"
   }
 ]

@@ -42,7 +42,7 @@
 <script setup>
 import { Icon } from "@vicons/utils";
 // 可前往 https://www.xicons.org 自行挑选并在此处引入
-import { Envelope, Tv, CloudDownloadAlt, Database, Pen, Key } from "@vicons/fa"; // 注意使用正确的类别
+import { Envelope, Tv, CloudDownloadAlt, Database, Link, Key, Pen } from "@vicons/fa"; // 注意使用正确的类别
 import { mainStore } from "@/store";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper/modules";
@@ -66,8 +66,9 @@ const siteIcon = {
   Tv,
   CloudDownloadAlt,
   Database,
-  Pen,
+  Link,
   Key,
+  Pen,
 };
 
 // 链接跳转

@@ -9,7 +9,7 @@
     "name": "Email",
     "icon": "/images/icon/email.png",
     "tip": "来封 Email ~",
-    "url": "mailto:zhujwmail@163.com"
+    "url": "mailto:admin@900198.xyz"
   },
   {
     "name": "博客园",
@@ -21,6 +21,6 @@
     "name": "52pojie",
     "icon": "/images/icon/52pojie.ico",
     "tip": "吾爱破解",
-    "url": "https://www.52pojie.cn/home.php?mod=space&uid=2195858"
+    "url": "https://www.52pojie.cn"
   }
 ]
