@@ -73,18 +73,23 @@ const siteUrl = computed(() => {
   white-space: nowrap;
   .power {
     animation: fade 0.3s;
+    font-size: 0.78rem;
+    color: rgb(255 255 255 / 55%);
   }
   &.blur {
-    font-size: 12px;
+    font-size: 0.72rem;
   }
   .fade-enter-active,
   .fade-leave-active {
     transition: opacity 0.15s ease-in-out;
   }
   @media (max-width: 720px) {
-    font-size: 0.9rem;
+    font-size: 0.78rem;
     &.blur {
-      font-size: 0.9rem;
+      font-size: 0.72rem;
+    }
+    .power > span:first-of-type {
+      display: none;
     }
   }
   @media (max-width: 560px) {
@@ -98,11 +103,11 @@ const siteUrl = computed(() => {
     }
   }
   a {
-    color: #409eff;
+    color: rgb(200 220 240 / 68%);
     text-decoration: none;
   }
   a:hover {
-    color: #66b1ff;
+    color: rgb(222 236 250 / 82%);
   }
 }
 </style>

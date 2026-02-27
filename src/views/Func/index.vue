@@ -1,28 +1,28 @@
-<template>
-  <!-- 功能区域 -->
-  <div :class="store.mobileFuncState ? 'function mobile' : 'function'">
-    <el-row :gutter="20">
-      <el-col :span="12">
+﻿<template>
+  <div :class="[store.mobileFuncState ? 'function mobile' : 'function']">
+    <ElRow :gutter="20">
+      <ElCol :span="12">
         <div class="left">
           <Hitokoto />
         </div>
-      </el-col>
-      <el-col :span="12">
-        <div class="right cards">
+      </ElCol>
+
+      <ElCol :span="12">
+        <div class="right cards" @click="openYearOverview">
           <div class="time">
             <div class="date">
-              <span>{{ currentTime.year }}&nbsp;年&nbsp;</span>
-              <span>{{ currentTime.month }}&nbsp;月&nbsp;</span>
-              <span>{{ currentTime.day }}&nbsp;日&nbsp;</span>
+              <span>{{ currentTime.year }} 年</span>
+              <span>{{ currentTime.month }} 月</span>
+              <span>{{ currentTime.day }} 日</span>
               <span class="sm-hidden">{{ currentTime.weekday }}</span>
             </div>
             <div class="text">
-              <span> {{ currentTime.hour }}:{{ currentTime.minute }}:{{ currentTime.second }}</span>
+              <span>{{ currentTime.hour }}:{{ currentTime.minute }}:{{ currentTime.second }}</span>
             </div>
           </div>
         </div>
-      </el-col>
-    </el-row>
+      </ElCol>
+    </ElRow>
   </div>
 </template>
 
@@ -30,16 +30,26 @@
 import { getCurrentTime } from "@/utils/getTime";
 import { mainStore } from "@/store";
 import Hitokoto from "@/components/Hitokoto.vue";
+import { ElRow } from "element-plus/es/components/row/index";
+import { ElCol } from "element-plus/es/components/col/index";
+import "element-plus/es/components/row/style/css";
+import "element-plus/es/components/col/style/css";
 
 const store = mainStore();
 
-// 当前时间
 const currentTime = ref({});
+const nowDate = ref(new Date());
 const timeInterval = ref(null);
 
-// 更新时间
 const updateTimeData = () => {
+  nowDate.value = new Date();
   currentTime.value = getCurrentTime();
+};
+
+const openYearOverview = () => {
+  store.calendarFocusYear = nowDate.value.getFullYear();
+  store.boxContentType = "calendar";
+  store.boxOpenState = true;
 };
 
 onMounted(() => {
@@ -59,33 +69,40 @@ onBeforeUnmount(() => {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+
   &.mobile {
     .el-row {
       .el-col {
         &:nth-of-type(1) {
           display: contents;
         }
+
         &:nth-of-type(2) {
           display: none;
         }
       }
     }
   }
+
   .el-row {
     height: 100%;
     width: 100%;
     margin: 0 !important;
+
     .el-col {
       &:nth-of-type(1) {
         padding-left: 0 !important;
       }
+
       &:nth-of-type(2) {
         padding-right: 0 !important;
       }
+
       @media (max-width: 910px) {
         &:nth-of-type(1) {
           display: none;
         }
+
         &:nth-of-type(2) {
           padding: 0 !important;
           flex: none;
@@ -94,40 +111,39 @@ onBeforeUnmount(() => {
         }
       }
     }
+
     .left,
     .right {
       width: 100%;
-      height: 100%;
+      height: 165px;
     }
+
     .right {
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
       animation: fade 0.5s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 12px;
+
       .time {
         font-size: 1.1rem;
         text-align: center;
+
         .date {
           text-overflow: ellipsis;
           overflow-x: hidden;
           white-space: nowrap;
         }
+
         .text {
-          margin-top: 30px;
+          margin-top: 18px;
           font-size: 3.25rem;
           letter-spacing: 2px;
-          font-family: "UnidreamLED";
-        }
-        @media (min-width: 1201px) and (max-width: 1280px) {
-          font-size: 1rem;
-        }
-        @media (min-width: 911px) and (max-width: 992px) {
-          font-size: 1rem;
-          .text {
-            font-size: 2.75rem;
-          }
+          font-family: "Rajdhani", sans-serif;
+          font-variant-numeric: tabular-nums;
         }
       }
     }

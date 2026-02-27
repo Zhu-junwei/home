@@ -1,6 +1,7 @@
 [
   {
     "icon": "Envelope",
+    "customIcon": "https://mail.900198.xyz/assets/mail-CSokca-y.png",
     "name": "邮箱",
     "link": "https://mail.900198.xyz/"
   },
@@ -20,14 +21,20 @@
     "link": "https://drawdb.900198.xyz/"
   },
   {
+    "icon": "Key",
+    "customIcon": "https://www.jetbrains.com/favicon.ico?r=1234",
+    "name": "JetBrains激活",
+    "link": "https://jb.900198.xyz/"
+  },
+  {
+    "icon": "bw",
+    "name": "必应图片",
+    "link": "https://bw.900198.xyz/"
+  },
+  {
     "icon": "Link",
     "name": "订阅转换",
     "link": "https://sublink.900198.xyz/"
-  },
-  {
-    "icon": "Key",
-    "name": "JetBrains激活",
-    "link": "https://jb.900198.xyz/"
   },
   {
     "icon": "Pen",

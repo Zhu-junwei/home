@@ -8,14 +8,6 @@ export {}
 declare module '@vue/runtime-core' {
   export interface GlobalComponents {
     Background: typeof import('./src/components/Background.vue')['default']
-    ElCol: typeof import('element-plus/es')['ElCol']
-    ElCollapse: typeof import('element-plus/es')['ElCollapse']
-    ElCollapseItem: typeof import('element-plus/es')['ElCollapseItem']
-    ElProgress: typeof import('element-plus/es')['ElProgress']
-    ElRadio: typeof import('element-plus/es')['ElRadio']
-    ElRadioGroup: typeof import('element-plus/es')['ElRadioGroup']
-    ElRow: typeof import('element-plus/es')['ElRow']
-    ElSwitch: typeof import('element-plus/es')['ElSwitch']
     Footer: typeof import('./src/components/Footer.vue')['default']
     Hitokoto: typeof import('./src/components/Hitokoto.vue')['default']
     Links: typeof import('./src/components/Links.vue')['default']
@@ -24,6 +16,8 @@ declare module '@vue/runtime-core' {
     MoreContent: typeof import('./src/components/MoreContent.vue')['default']
     Set: typeof import('./src/components/Set.vue')['default']
     SocialLinks: typeof import('./src/components/SocialLinks.vue')['default']
+    StatusMonitor: typeof import('./src/components/StatusMonitor.vue')['default']
     TimeCapsule: typeof import('./src/components/TimeCapsule.vue')['default']
+    YearCalendar: typeof import('./src/components/YearCalendar.vue')['default']
   }
 }

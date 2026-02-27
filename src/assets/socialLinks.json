@@ -1,15 +1,9 @@
 [
   {
     "name": "Github",
-    "icon": "/images/icon/github.png",
+    "icon": "/images/icon/github.svg",
     "tip": "去 Github 看看",
     "url": "https://github.com/zhu-junwei"
-  },
-  {
-    "name": "Email",
-    "icon": "/images/icon/email.png",
-    "tip": "来封 Email ~",
-    "url": "mailto:admin@900198.xyz"
   },
   {
     "name": "博客园",
@@ -18,9 +12,9 @@
     "url": "https://www.cnblogs.com/zjw-blog"
   },
   {
-    "name": "52pojie",
-    "icon": "/images/icon/52pojie.ico",
-    "tip": "吾爱破解",
-    "url": "https://www.52pojie.cn"
+    "name": "Email",
+    "icon": "/images/icon/email.png",
+    "tip": "来封 Email ~",
+    "url": "mailto:admin@900198.xyz"
   }
 ]

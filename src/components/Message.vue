@@ -30,8 +30,8 @@
 
 <script setup>
 import { Icon } from "@vicons/utils";
-import { QuoteLeft, QuoteRight } from "@vicons/fa";
-import { Error } from "@icon-park/vue-next";
+import QuoteLeft from "@vicons/fa/QuoteLeft";
+import QuoteRight from "@vicons/fa/QuoteRight";
 import { mainStore } from "@/store";
 const store = mainStore();
 
@@ -47,18 +47,10 @@ const descriptionText = reactive({
 
 // 切换右侧功能区
 const changeBox = () => {
-  if (store.getInnerWidth >= 721) {
-    store.boxOpenState = !store.boxOpenState;
-  } else {
-    ElMessage({
-      message: "当前页面宽度不足以开启盒子",
-      grouping: true,
-      icon: h(Error, {
-        theme: "filled",
-        fill: "#efefef",
-      }),
-    });
+  if (!store.boxOpenState) {
+    store.boxContentType = "capsule";
   }
+  store.boxOpenState = !store.boxOpenState;
 };
 
 // 监听状态变化
@@ -92,7 +84,6 @@ watch(
       width: 100%;
       padding-left: 40px;
       transform: translateY(-8px);
-      // font-family: "Pacifico-Regular";
 
       .bg {
         font-size: 4rem;
@@ -112,6 +103,27 @@ watch(
 
     @media (max-width: 720px) {
       max-width: 100%;
+      justify-content: center;
+      gap: 12px;
+
+      .logo-img {
+        width: 88px;
+        flex-shrink: 0;
+      }
+
+      .name {
+        width: auto;
+        height: auto;
+        padding-left: 0;
+        transform: none;
+        display: flex;
+        align-items: center;
+
+        .bg {
+          font-size: clamp(2rem, 9vw, 3rem);
+          line-height: 1.1;
+        }
+      }
     }
   }
 
@@ -133,7 +145,7 @@ watch(
 
         p {
           &:nth-of-type(1) {
-            font-family: "Pacifico-Regular";
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
           }
         }
       }
@@ -144,7 +156,6 @@ watch(
     }
     @media (max-width: 720px) {
       max-width: 100%;
-      pointer-events: none;
     }
   }
 }

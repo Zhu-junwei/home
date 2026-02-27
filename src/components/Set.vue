@@ -1,46 +1,51 @@
-<template>
+﻿<template>
   <div class="setting">
-    <el-collapse class="collapse" v-model="activeName" accordion>
-      <el-collapse-item title="个性壁纸" name="1">
+    <ElCollapse class="collapse" v-model="activeName" accordion>
+      <ElCollapseItem title="个性壁纸" name="1">
         <div class="bg-set">
-          <el-radio-group v-model="coverType" text-color="#ffffff" @change="radioChange">
-            <el-radio value="0" size="large" border>默认壁纸</el-radio>
-            <el-radio value="1" size="large" border>每日一图</el-radio>
-            <el-radio value="2" size="large" border>随机风景</el-radio>
-            <el-radio value="3" size="large" border>随机动漫</el-radio>
-          </el-radio-group>
+          <ElRadioGroup v-model="coverType" text-color="#ffffff" @change="radioChange">
+            <ElRadio value="0" size="large" border>默认壁纸</ElRadio>
+            <ElRadio value="1" size="large" border>每日一图</ElRadio>
+            <ElRadio value="2" size="large" border>随机风景</ElRadio>
+            <ElRadio value="3" size="large" border>随机动漫</ElRadio>
+          </ElRadioGroup>
         </div>
-      </el-collapse-item>
-      <el-collapse-item title="个性化调整" name="2">
+      </ElCollapseItem>
+      <ElCollapseItem title="个性化调整" name="2">
         <div class="item">
           <span class="text">建站日期显示</span>
-          <el-switch
+          <ElSwitch
             v-model="siteStartShow"
             inline-prompt
             :active-icon="CheckSmall"
             :inactive-icon="CloseSmall"
           />
         </div>
-      </el-collapse-item>
-    </el-collapse>
+      </ElCollapseItem>
+    </ElCollapse>
   </div>
 </template>
 
 <script setup>
-import { CheckSmall, CloseSmall, SuccessPicture } from "@icon-park/vue-next";
+import CheckSmall from "@icon-park/vue-next/es/icons/CheckSmall";
+import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
+import SuccessPicture from "@icon-park/vue-next/es/icons/SuccessPicture";
+import { ElCollapse, ElCollapseItem } from "element-plus/es/components/collapse/index";
+import { ElRadio, ElRadioGroup } from "element-plus/es/components/radio/index";
+import { ElSwitch } from "element-plus/es/components/switch/index";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
+import "element-plus/es/components/radio-group/style/css";
+import "element-plus/es/components/radio/style/css";
+import "element-plus/es/components/switch/style/css";
 import { mainStore } from "@/store";
+import { ElMessage } from "element-plus/es/components/message/index";
 import { storeToRefs } from "pinia";
 
 const store = mainStore();
-const {
-  coverType,
-  siteStartShow,
-} = storeToRefs(store);
-
-// 默认选中项
+const { coverType, siteStartShow } = storeToRefs(store);
 const activeName = ref("1");
 
-// 壁纸切换
 const radioChange = () => {
   ElMessage({
     message: "壁纸更换成功",
@@ -70,7 +75,7 @@ const radioChange = () => {
 
     :deep(.el-collapse-item__wrap) {
       border-color: transparent;
-      transition-duration: .1s;
+      transition-duration: 0.1s;
       transition-timing-function: ease-in-out;
 
       .el-collapse-item__content {
@@ -131,6 +136,34 @@ const radioChange = () => {
             }
           }
         }
+      }
+    }
+  }
+
+  @media (max-width: 720px) {
+    .collapse {
+      :deep(.el-collapse-item__header) {
+        font-size: 14px;
+        padding-left: 12px;
+      }
+
+      :deep(.el-collapse-item__wrap .el-collapse-item__content) {
+        padding: 12px;
+      }
+
+      :deep(.el-radio-group) {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      :deep(.el-radio-group .el-radio) {
+        width: 100%;
+        margin: 0 !important;
+      }
+
+      :deep(.item) {
+        gap: 10px;
       }
     }
   }

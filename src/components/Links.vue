@@ -1,66 +1,76 @@
-<template>
-  <div v-if="siteLinks[0]" class="links">
-    <div class="line">
-      <Icon size="20">
-      </Icon>
-      <span class="title">网站列表</span>
+﻿<template>
+  <div class="links">
+    <template v-if="siteLinksList.length">
+      <Swiper
+        :modules="[Pagination, Mousewheel]"
+        :slides-per-view="1"
+        :space-between="40"
+        :pagination="{
+          el: '.swiper-pagination',
+          clickable: true,
+          bulletElement: 'div',
+        }"
+        :mousewheel="true"
+      >
+        <SwiperSlide v-for="site in siteLinksList" :key="site[0]?.name || site.length">
+          <ElRow class="link-all" :gutter="20">
+            <ElCol v-for="(item, index) in site" :key="item.link || item.name" :span="8">
+              <div class="item cards" :style="index < 3 ? 'margin-bottom: 20px' : null" @click="jumpLink(item)">
+                <Icon size="26">
+                  <img
+                    v-if="resolveImageIcon(item)"
+                    class="site-icon"
+                    :src="resolveImageIcon(item)"
+                    :alt="item.name"
+                    @error="advanceImageIcon(item)"
+                  />
+                  <component v-else :is="resolveIconComponent(item)" />
+                </Icon>
+                <span class="name text-hidden">{{ item.name }}</span>
+              </div>
+            </ElCol>
+          </ElRow>
+        </SwiperSlide>
+        <div v-if="siteLinksList.length > 1" class="swiper-pagination" />
+      </Swiper>
+    </template>
+
+    <div v-else class="link-all skeleton-grid">
+      <div v-for="idx in 6" :key="idx" class="item cards skeleton-item">
+        <span class="skeleton-icon" />
+        <span class="skeleton-name" />
+      </div>
     </div>
-    <!-- 网站列表 -->
-    <Swiper
-      v-if="siteLinks[0]"
-      :modules="[Pagination, Mousewheel]"
-      :slides-per-view="1"
-      :space-between="40"
-      :pagination="{
-        el: '.swiper-pagination',
-        clickable: true,
-        bulletElement: 'div',
-      }"
-      :mousewheel="true"
-    >
-      <SwiperSlide v-for="site in siteLinksList" :key="site">
-        <el-row class="link-all" :gutter="20">
-          <el-col v-for="(item, index) in site" :span="8" :key="item">
-            <div
-              class="item cards"
-              :style="index < 3 ? 'margin-bottom: 20px' : null"
-              @click="jumpLink(item)"
-            >
-              <Icon size="26">
-                <component :is="siteIcon[item.icon]" />
-              </Icon>
-              <span class="name text-hidden">{{ item.name }}</span>
-            </div>
-          </el-col>
-        </el-row>
-      </SwiperSlide>
-      <div v-if="siteLinksList.length > 1" class="swiper-pagination" />
-    </Swiper>
   </div>
 </template>
 
 <script setup>
 import { Icon } from "@vicons/utils";
-// 可前往 https://www.xicons.org 自行挑选并在此处引入
-import { Envelope, Tv, CloudDownloadAlt, Database, Link, Key, Pen } from "@vicons/fa"; // 注意使用正确的类别
-import { mainStore } from "@/store";
+import Envelope from "@vicons/fa/Envelope";
+import Tv from "@vicons/fa/Tv";
+import CloudDownloadAlt from "@vicons/fa/CloudDownloadAlt";
+import Database from "@vicons/fa/Database";
+import Link from "@vicons/fa/Link";
+import Key from "@vicons/fa/Key";
+import Pen from "@vicons/fa/Pen";
+import { ElRow } from "element-plus/es/components/row/index";
+import { ElCol } from "element-plus/es/components/col/index";
+import "element-plus/es/components/row/style/css";
+import "element-plus/es/components/col/style/css";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper/modules";
-import siteLinks from "@/assets/siteLinks.json";
 
-const store = mainStore();
+const CACHE_KEY = "home_site_links_cache_v1";
+const siteLinks = ref([]);
 
-// 计算网站链接
 const siteLinksList = computed(() => {
   const result = [];
-  for (let i = 0; i < siteLinks.length; i += 6) {
-    const subArr = siteLinks.slice(i, i + 6);
-    result.push(subArr);
+  for (let i = 0; i < siteLinks.value.length; i += 6) {
+    result.push(siteLinks.value.slice(i, i + 6));
   }
   return result;
 });
 
-// 网站链接图标
 const siteIcon = {
   Envelope,
   Tv,
@@ -71,30 +81,94 @@ const siteIcon = {
   Pen,
 };
 
-// 链接跳转
-const jumpLink = (data) => {
-    window.open(data.link, "_blank");
+const imageIconIndexMap = ref({});
+
+const isImageUrl = (icon) => {
+  if (typeof icon !== "string") return false;
+  const imagePattern = /\.(png|jpe?g|gif|svg|ico|webp|avif)(\?.*)?$/i;
+  return /^https?:\/\//.test(icon) || /^(\/|\.\/|\.\.\/)/.test(icon) || imagePattern.test(icon);
+};
+
+const getItemKey = (item) => item.link || item.name || item.icon;
+
+const getSiteAutoIcons = (link) => {
+  if (typeof link !== "string" || !link.trim()) return [];
+  try {
+    const url = new URL(link);
+    return [
+      `${url.origin}/favicon.ico`,
+      `https://www.google.com/s2/favicons?domain=${url.hostname}&sz=64`,
+      `https://icons.duckduckgo.com/ip3/${url.hostname}.ico`,
+    ];
+  } catch {
+    return [];
+  }
+};
+
+const getImageIconCandidates = (item) => {
+  const customIconCandidates = [item.customIcon, item.iconUrl, item.iconImage, item.icon].filter((icon) =>
+    isImageUrl(icon),
+  );
+  return [...new Set([...customIconCandidates, ...getSiteAutoIcons(item.link)])];
+};
+
+const resolveImageIcon = (item) => {
+  const itemKey = getItemKey(item);
+  const currentIndex = imageIconIndexMap.value[itemKey] || 0;
+  const iconCandidates = getImageIconCandidates(item);
+  return iconCandidates[currentIndex] || "";
+};
+
+const resolveIconComponent = (item) => siteIcon[item.icon] || Link;
+
+const advanceImageIcon = (item) => {
+  const itemKey = getItemKey(item);
+  imageIconIndexMap.value = {
+    ...imageIconIndexMap.value,
+    [itemKey]: (imageIconIndexMap.value[itemKey] || 0) + 1,
+  };
+};
+
+const jumpLink = (item) => {
+  if (!item?.link) return;
+  window.open(item.link, "_blank");
+};
+
+const restoreFromCache = () => {
+  try {
+    const cache = localStorage.getItem(CACHE_KEY);
+    if (!cache) return;
+    const parsed = JSON.parse(cache);
+    if (Array.isArray(parsed) && parsed.length) {
+      siteLinks.value = parsed;
+    }
+  } catch {
+    // ignore cache parse failure
+  }
+};
+
+const loadSiteLinks = async () => {
+  try {
+    const mod = await import("@/assets/siteLinks.json");
+    const list = Array.isArray(mod.default) ? mod.default : [];
+    if (!list.length) return;
+    siteLinks.value = list;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch (error) {
+    console.warn("[Links] load failed:", error);
+  }
 };
 
 onMounted(() => {
-  // console.log(siteLinks);
+  restoreFromCache();
+  loadSiteLinks();
 });
 </script>
 
 <style lang="scss" scoped>
 .links {
-  .line {
-    margin: 2rem 0.25rem 1rem;
-    font-size: 1.1rem;
-    display: flex;
-    align-items: center;
-    animation: fade 0.5s;
-    .title {
-      margin-left: 8px;
-      font-size: 1.15rem;
-      text-shadow: 0 0 5px #00000050;
-    }
-  }
+  margin-top: 1.8rem;
+
   .swiper {
     left: -10px;
     width: calc(100% + 20px);
@@ -126,8 +200,10 @@ onMounted(() => {
       }
     }
   }
+
   .link-all {
     height: 220px;
+
     .item {
       height: 100px;
       width: 100%;
@@ -139,27 +215,31 @@ onMounted(() => {
       animation: fade 0.5s;
 
       &:hover {
-        transform: scale(1.02);
         background: rgb(0 0 0 / 40%);
         transition: 0.3s;
-      }
-
-      &:active {
-        transform: scale(1);
       }
 
       .name {
         font-size: 1.1rem;
         margin-left: 8px;
       }
+
+      .site-icon {
+        width: 26px;
+        height: 26px;
+        object-fit: contain;
+      }
+
       @media (min-width: 720px) and (max-width: 820px) {
         .name {
           display: none;
         }
       }
+
       @media (max-width: 720px) {
         height: 80px;
       }
+
       @media (max-width: 460px) {
         flex-direction: column;
         .name {
@@ -169,9 +249,52 @@ onMounted(() => {
         }
       }
     }
+
     @media (max-width: 720px) {
       height: 180px;
     }
+  }
+
+  .skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+
+    .skeleton-item {
+      pointer-events: none;
+    }
+
+    .skeleton-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgb(255 255 255 / 28%);
+      animation: skeleton-pulse 1.1s ease-in-out infinite;
+    }
+
+    .skeleton-name {
+      width: 56px;
+      height: 12px;
+      margin-left: 8px;
+      border-radius: 999px;
+      background: rgb(255 255 255 / 24%);
+      animation: skeleton-pulse 1.1s ease-in-out infinite;
+    }
+  }
+
+  @media (max-width: 720px) {
+    margin-top: 1.2rem;
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 0.9;
   }
 }
 </style>
