@@ -5,12 +5,14 @@
   <Background @loadComplete="loadComplete" />
   <!-- 主界面 -->
   <Transition name="fade" mode="out-in">
-    <main id="main" v-if="store.imgLoadStatus">
+    <main id="main" v-show="store.imgLoadStatus">
       <div class="container" v-show="!store.backgroundShow">
         <section class="all" v-show="!store.setOpenState">
-          <MainLeft />
-          <MainRight v-show="!store.boxOpenState" />
-          <Box v-show="store.boxOpenState" />
+          <MainLeft v-show="!isCalendarMode && !(boxLeaving && boxLeavingIsCalendar)" />
+          <MainRight v-show="!store.boxOpenState && !isCalendarMode && !boxLeaving" />
+          <Transition :name="boxTransitionName" @before-leave="onBoxBeforeLeave" @after-leave="onBoxAfterLeave">
+            <Box v-if="store.boxOpenState" />
+          </Transition>
         </section>
         <section class="more" v-show="store.setOpenState" @click="store.setOpenState = false">
           <MoreSet />
@@ -20,14 +22,14 @@
       <Icon
         class="menu"
         size="24"
-        v-show="!store.backgroundShow"
+        v-show="!store.backgroundShow && !isCalendarMode"
         @click="store.mobileOpenState = !store.mobileOpenState"
       >
         <component :is="store.mobileOpenState ? CloseSmall : HamburgerButton" />
       </Icon>
       <!-- 页脚 -->
       <Transition name="fade" mode="out-in">
-        <Footer class="f-ter" v-show="!store.backgroundShow && !store.setOpenState" />
+        <Footer class="f-ter" v-show="!store.backgroundShow && !store.setOpenState && !isCalendarMode" />
       </Transition>
     </main>
   </Transition>
@@ -35,9 +37,11 @@
 
 <script setup>
 import { checkDays } from "@/utils/getTime.js";
-import { HamburgerButton, CloseSmall } from "@icon-park/vue-next";
+import HamburgerButton from "@icon-park/vue-next/es/icons/HamburgerButton";
+import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
 import { mainStore } from "@/store";
 import { Icon } from "@vicons/utils";
+import { ElMessage } from "element-plus/es/components/message/index";
 import Loading from "@/components/Loading.vue";
 import MainLeft from "@/views/Main/Left.vue";
 import MainRight from "@/views/Main/Right.vue";
@@ -48,6 +52,26 @@ import MoreSet from "@/views/MoreSet/index.vue";
 import config from "@/../package.json";
 
 const store = mainStore();
+const isCalendarMode = computed(() => store.boxOpenState && store.boxContentType === "calendar");
+const boxLeaving = ref(false);
+const boxLeavingIsCalendar = ref(false);
+const boxTransitionName = computed(() =>
+  store.boxContentType === "calendar" || boxLeavingIsCalendar.value
+    ? "box-fade-fast"
+    : "box-fade-scale",
+);
+
+const onBoxBeforeLeave = () => {
+  boxLeaving.value = true;
+  boxLeavingIsCalendar.value = store.boxContentType === "calendar";
+};
+
+const onBoxAfterLeave = () => {
+  store.boxContentType = "capsule";
+  store.calendarFocusYear = null;
+  boxLeaving.value = false;
+  boxLeavingIsCalendar.value = false;
+};
 
 // 页面宽度
 const getWidth = () => {
@@ -224,5 +248,28 @@ onBeforeUnmount(() => {
       overflow-y: hidden;
     }
   }
+}
+
+.box-fade-scale-enter-active,
+.box-fade-scale-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.box-fade-scale-enter-from,
+.box-fade-scale-leave-to {
+  opacity: 0;
+  transform: scale(0.98);
+}
+
+.box-fade-fast-enter-active,
+.box-fade-fast-leave-active {
+  transition: opacity 0.1s ease;
+}
+
+.box-fade-fast-enter-from,
+.box-fade-fast-leave-to {
+  opacity: 0;
 }
 </style>

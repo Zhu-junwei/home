@@ -54,8 +54,6 @@ const showCloseIcon = computed(() => isCalendarMode.value || showActionIcons.val
 
 const closeBox = () => {
   store.boxOpenState = false;
-  store.boxContentType = "capsule";
-  store.calendarFocusYear = null;
 };
 </script>
 
@@ -119,28 +117,32 @@ const closeBox = () => {
   }
 
   &.calendar-mode {
+    --calendar-box-max-h: min(88vh, 860px);
     position: fixed;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
     margin-left: 0;
-    width: min(94vw, 1260px);
-    max-width: 94vw;
-    height: min(88vh, 860px);
+    width: min(96vw, 1820px);
+    max-width: 96vw;
+    height: auto;
+    max-height: var(--calendar-box-max-h);
     z-index: 5;
     cursor: default;
-    background: rgb(0 0 0 / 28%);
-    border: 1px solid rgb(255 255 255 / 14%);
-    box-shadow: 0 14px 36px rgb(0 0 0 / 25%);
-
-    background-color: rgb(0 0 0 / 28%);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    overflow: hidden;
+    background-color: transparent;
 
     &:hover {
-      background-color: rgb(0 0 0 / 28%);
+      background-color: transparent;
     }
 
     .content {
       padding: 22px 24px 20px;
+      max-height: calc(var(--calendar-box-max-h) - 16px);
+      overflow: hidden;
     }
 
     @media (max-width: 900px) {

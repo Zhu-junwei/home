@@ -96,8 +96,7 @@ const getSiteAutoIcons = (link) => {
   try {
     const url = new URL(link);
     return [
-      `${url.origin}/favicon.ico`,
-      `https://www.google.com/s2/favicons?domain=${url.hostname}&sz=64`,
+      // Keep a single stable auto-source to reduce request abort noise in devtools.
       `https://icons.duckduckgo.com/ip3/${url.hostname}.ico`,
     ];
   } catch {
@@ -152,8 +151,11 @@ const loadSiteLinks = async () => {
     const mod = await import("@/assets/siteLinks.json");
     const list = Array.isArray(mod.default) ? mod.default : [];
     if (!list.length) return;
+    const nextSerialized = JSON.stringify(list);
+    const currentSerialized = JSON.stringify(siteLinks.value);
+    if (nextSerialized === currentSerialized) return;
     siteLinks.value = list;
-    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+    localStorage.setItem(CACHE_KEY, nextSerialized);
   } catch (error) {
     console.warn("[Links] load failed:", error);
   }

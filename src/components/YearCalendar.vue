@@ -1,5 +1,8 @@
 ﻿<template>
-  <div ref="calendarRef" class="year-calendar">
+  <div
+    ref="calendarRef"
+    :class="['year-calendar', { 'six-cols': calendarColumns === 6 }]"
+  >
     <div class="title">
       <div class="year-switch">
         <button type="button" class="year-btn" @click="goPrevYear">{{ labels.prevYear }}</button>
@@ -19,49 +22,51 @@
       </div>
     </div>
 
-    <div class="year-grid">
-      <section
-        v-for="month in displayedMonths"
-        :key="month.month"
-        class="month-card"
-      >
-        <div class="month-title">
-          {{ month.label }}
-        </div>
-        <div class="week-row">
-          <span v-for="week in weekNames" :key="week">{{ week }}</span>
-        </div>
-        <div class="day-grid">
-          <div
-            v-for="(cell, idx) in month.cells"
-            :key="idx"
-            :class="[
-              'day',
-              {
-                empty: !cell,
-                today: cell?.isToday,
-                holiday: cell?.isHoliday,
-                term: cell?.isTerm,
-                'rest-day': cell?.showRestTag,
-                'rest-highlight': cell?.isRestDay,
-              },
-            ]"
-            @mouseenter="onDayMouseEnter(cell, $event)"
-            @mousemove="onDayMouseMove($event)"
-            @mouseleave="clearDayHover"
-            @click="onDayClick(cell, $event)"
-          >
-            <template v-if="cell">
-              <span class="day-num">{{ cell.day }}</span>
-              <span v-if="cell.showRestTag" class="status-tag rest-tag">{{ labels.restMark }}</span>
-              <span v-else-if="cell.isWorkdayOnWeekend" class="status-tag work-tag">{{
-                labels.workMark
-              }}</span>
-              <span class="day-label">{{ cell.displayText }}</span>
-            </template>
+    <div class="calendar-scroll">
+      <div class="year-grid">
+        <section
+          v-for="month in displayedMonths"
+          :key="month.month"
+          class="month-card"
+        >
+          <div class="month-title">
+            {{ month.label }}
           </div>
-        </div>
-      </section>
+          <div class="week-row">
+            <span v-for="week in weekNames" :key="week">{{ week }}</span>
+          </div>
+          <div class="day-grid">
+            <div
+              v-for="(cell, idx) in month.cells"
+              :key="idx"
+              :class="[
+                'day',
+                {
+                  empty: !cell,
+                  today: cell?.isToday,
+                  holiday: cell?.isHoliday,
+                  term: cell?.isTerm,
+                  'rest-day': cell?.showRestTag,
+                  'rest-highlight': cell?.isRestDay,
+                },
+              ]"
+              @mouseenter="onDayMouseEnter(cell, $event)"
+              @mousemove="onDayMouseMove($event)"
+              @mouseleave="clearDayHover"
+              @click="onDayClick(cell, $event)"
+            >
+              <template v-if="cell">
+                <span class="day-num">{{ cell.day }}</span>
+                <span v-if="cell.showRestTag" class="status-tag rest-tag">{{ labels.restMark }}</span>
+                <span v-else-if="cell.isWorkdayOnWeekend" class="status-tag work-tag">{{
+                  labels.workMark
+                }}</span>
+                <span class="day-label">{{ cell.displayText }}</span>
+              </template>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
 
     <div
@@ -172,6 +177,7 @@ const holidayYearMap = ref({});
 
 const calendarRef = ref(null);
 const detailCardRef = ref(null);
+const calendarColumns = ref(4);
 
 const hoverDetail = ref({
   visible: false,
@@ -185,6 +191,9 @@ let timer = null;
 let detailBuildToken = 0;
 let solarClassCache = null;
 let solarClassPromise = null;
+let calendarResizeObserver = null;
+const holidayInFlight = new Map();
+const HOLIDAY_CACHE_PREFIX = "year-calendar-holiday-cache-v1:";
 
 const pad = (val) => String(val).padStart(2, "0");
 const currentYear = computed(() => now.value.getFullYear());
@@ -221,23 +230,66 @@ const getApiRestState = (dateText) => {
   return apiDay.holiday;
 };
 
-const loadHolidayYear = async (year) => {
-  try {
-    const response = await fetch(`https://timor.tech/api/holiday/year/${year}`);
-    if (!response.ok) throw new Error(`status ${response.status}`);
-    const data = await response.json();
-    if (data?.code !== 0 || typeof data?.holiday !== "object" || !data.holiday) {
-      throw new Error("invalid holiday payload");
-    }
+const getHolidayCacheKey = (year) => `${HOLIDAY_CACHE_PREFIX}${year}`;
 
-    const nextMap = {};
-    Object.values(data.holiday).forEach((item) => {
-      if (item?.date) nextMap[item.date] = item;
-    });
-    holidayYearMap.value = nextMap;
-  } catch (error) {
-    console.warn("[YearCalendar] holiday api fallback to weekend mode:", error);
-    holidayYearMap.value = {};
+const readHolidayCache = (year) => {
+  try {
+    const raw = window.localStorage.getItem(getHolidayCacheKey(year));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const writeHolidayCache = (year, data) => {
+  try {
+    window.localStorage.setItem(getHolidayCacheKey(year), JSON.stringify(data));
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+};
+
+const loadHolidayYear = async (year) => {
+  const cached = readHolidayCache(year);
+  if (cached) {
+    holidayYearMap.value = cached;
+    return;
+  }
+
+  if (holidayInFlight.has(year)) {
+    holidayYearMap.value = await holidayInFlight.get(year);
+    return;
+  }
+
+  const request = (async () => {
+    try {
+      const response = await fetch(`https://timor.tech/api/holiday/year/${year}`);
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      const data = await response.json();
+      if (data?.code !== 0 || typeof data?.holiday !== "object" || !data.holiday) {
+        throw new Error("invalid holiday payload");
+      }
+
+      const nextMap = {};
+      Object.values(data.holiday).forEach((item) => {
+        if (item?.date) nextMap[item.date] = item;
+      });
+      writeHolidayCache(year, nextMap);
+      return nextMap;
+    } catch (error) {
+      console.warn("[YearCalendar] holiday api fallback to weekend mode:", error);
+      return {};
+    }
+  })();
+
+  holidayInFlight.set(year, request);
+  try {
+    holidayYearMap.value = await request;
+  } finally {
+    holidayInFlight.delete(year);
   }
 };
 
@@ -338,6 +390,11 @@ const updateDetailPosition = (event) => {
 const updateInteractionMode = () => {
   const coarsePointer = window.matchMedia("(hover: none), (pointer: coarse)").matches;
   isTouchMode.value = coarsePointer || window.innerWidth <= 760;
+};
+
+const updateCalendarColumns = () => {
+  const width = calendarRef.value?.clientWidth || window.innerWidth;
+  calendarColumns.value = width >= 1500 ? 6 : 4;
 };
 
 const handleDocumentClick = (event) => {
@@ -482,11 +539,17 @@ onMounted(() => {
     displayYear.value = props.initialYear;
   }
   updateInteractionMode();
+  updateCalendarColumns();
   loadHolidayYear(displayYear.value);
   timer = setInterval(() => {
     now.value = new Date();
   }, 60 * 1000);
   window.addEventListener("resize", updateInteractionMode);
+  window.addEventListener("resize", updateCalendarColumns);
+  if (typeof ResizeObserver !== "undefined" && calendarRef.value) {
+    calendarResizeObserver = new ResizeObserver(() => updateCalendarColumns());
+    calendarResizeObserver.observe(calendarRef.value);
+  }
   document.addEventListener("click", handleDocumentClick, true);
 });
 
@@ -503,6 +566,11 @@ watch(currentYear, (newYear, oldYear) => {
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
   window.removeEventListener("resize", updateInteractionMode);
+  window.removeEventListener("resize", updateCalendarColumns);
+  if (calendarResizeObserver) {
+    calendarResizeObserver.disconnect();
+    calendarResizeObserver = null;
+  }
   document.removeEventListener("click", handleDocumentClick, true);
 });
 </script>
@@ -511,10 +579,13 @@ onBeforeUnmount(() => {
 .year-calendar {
   width: 100%;
   position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 
   .title {
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 20;
     display: flex;
     align-items: center;
@@ -524,9 +595,11 @@ onBeforeUnmount(() => {
     padding: 0.2rem 10px 0.4rem;
     min-height: 44px;
     border-radius: 8px;
-    background: linear-gradient(180deg, rgb(10 16 28 / 72%), rgb(10 16 28 / 12%));
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: linear-gradient(180deg, rgb(0 0 0 / 36%), rgb(0 0 0 / 22%));
+    border: 1px solid rgb(255 255 255 / 10%);
+    box-shadow: 0 6px 14px rgb(0 0 0 / 14%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 
     .year-switch {
       display: flex;
@@ -572,6 +645,15 @@ onBeforeUnmount(() => {
       opacity: 0.82;
     }
 
+  }
+
+  .calendar-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    padding-right: 2px;
   }
 
   .detail-popover {
@@ -735,6 +817,12 @@ onBeforeUnmount(() => {
     gap: 12px;
   }
 
+  &.six-cols {
+    .year-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
   .month-card {
     border-radius: 8px;
     padding: 10px 8px 8px;
@@ -878,12 +966,6 @@ onBeforeUnmount(() => {
 
     &.today:hover {
       border-color: rgb(64 158 255 / 60%);
-    }
-  }
-
-  @media (max-width: 1500px) {
-    .year-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 

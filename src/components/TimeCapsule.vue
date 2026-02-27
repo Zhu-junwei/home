@@ -38,14 +38,20 @@ const store = mainStore();
 // 进度条数据
 const timeData = ref(getTimeCapsule());
 const startDate = ref(import.meta.env.VITE_SITE_START);
-const startDateText = ref(null);
 const timeInterval = ref(null);
+const startDateText = computed(() =>
+  startDate.value ? siteDateStatistics(new Date(startDate.value)) : null,
+);
+
+const updateCapsule = () => {
+  timeData.value = getTimeCapsule();
+};
 
 onMounted(() => {
-  timeInterval.value = setInterval(() => {
-    timeData.value = getTimeCapsule();
-    if (startDate.value) startDateText.value = siteDateStatistics(new Date(startDate.value));
-  }, 1000);
+  // 首次立即计算，避免“本站已苟活”出现延迟
+  updateCapsule();
+  // 胶囊数据无需每秒刷新，按分钟更新更轻
+  timeInterval.value = setInterval(updateCapsule, 60 * 1000);
 });
 
 onBeforeUnmount(() => {
