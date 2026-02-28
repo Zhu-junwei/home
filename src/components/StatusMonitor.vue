@@ -74,8 +74,7 @@ const openStatus = () => {
   }
 
   @media (max-width: 720px) {
-    left: 12px;
-    bottom: 12px;
+    display: none;
   }
 }
 </style>

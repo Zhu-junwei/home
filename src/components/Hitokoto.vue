@@ -2,6 +2,20 @@
   <div class="hitokoto cards" @click.stop>
     <Transition name="el-fade-in-linear" mode="out-in">
       <div :key="hitokotoData.text" class="content" @click="updateHitokoto">
+        <button
+          class="copy-btn"
+          type="button"
+          aria-label="复制一言"
+          title="复制一言"
+          @click.stop="copyHitokoto"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="7" y="6" width="10" height="13" rx="2.2" />
+            <path d="M10 4.5h4a1.5 1.5 0 0 1 1.5 1.5V7h-7V6a1.5 1.5 0 0 1 1.5-1.5Z" />
+            <path d="M9.5 10h5" />
+            <path d="M9.5 13h5" />
+          </svg>
+        </button>
         <div
           v-show="showLoadingCorner"
           :class="['loading-corner', { leaving: loadingLeaving }]"
@@ -35,6 +49,7 @@
 
 <script setup>
 import { getHitokoto } from "@/api";
+import { ElMessage } from "element-plus/es/components/message/index";
 
 const CACHE_KEY = "home_hitokoto_cache_v1";
 const fallbackPool = [
@@ -164,6 +179,31 @@ const updateHitokoto = () => {
   getHitokotoData();
 };
 
+const copyHitokoto = async () => {
+  if (!hitokotoData.text) return;
+  const copyText = hitokotoData.text;
+  try {
+    await navigator.clipboard.writeText(copyText);
+    ElMessage({ message: "已复制一言", grouping: true });
+  } catch {
+    const textarea = document.createElement("textarea");
+    textarea.value = copyText;
+    textarea.setAttribute("readonly", "true");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    textarea.style.pointerEvents = "none";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    ElMessage({
+      message: copied ? "已复制一言" : "复制失败，请重试",
+      grouping: true,
+      type: copied ? "success" : "error",
+    });
+  }
+};
+
 onMounted(() => {
   restoreHitokotoCache();
   getHitokotoData();
@@ -187,6 +227,41 @@ onBeforeUnmount(() => {
     flex-direction: column;
     justify-content: space-evenly;
     position: relative;
+
+    .copy-btn {
+      position: absolute;
+      top: -12px;
+      right: -10px;
+      width: 18px;
+      height: 18px;
+      border: 0;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgb(255 255 255 / 20%);
+      opacity: 0;
+      cursor: pointer;
+      pointer-events: none;
+
+      svg {
+        width: 12px;
+        height: 12px;
+        shape-rendering: geometricprecision;
+        vector-effect: non-scaling-stroke;
+      }
+
+      svg rect,
+      svg path {
+        fill: none;
+        stroke: rgb(255 255 255 / 50%);
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: stroke 0.14s ease;
+      }
+    }
 
     .text {
       font-size: 1.06rem;
@@ -260,6 +335,27 @@ onBeforeUnmount(() => {
     .dot:nth-child(3) {
       animation-delay: 0.3s;
     }
+  }
+
+  &:hover .copy-btn,
+  &:focus-within .copy-btn {
+    opacity: 1;
+    pointer-events: auto;
+    background: rgb(255 255 255 / 3%);
+  }
+
+  &:hover .copy-btn:hover,
+  &:focus-within .copy-btn:hover,
+  &:focus-within .copy-btn:focus-visible {
+    background: rgb(255 255 255 / 16%);
+    outline: none;
+  }
+
+  &:hover .copy-btn:hover svg rect,
+  &:hover .copy-btn:hover svg path,
+  &:focus-within .copy-btn:focus-visible svg rect,
+  &:focus-within .copy-btn:focus-visible svg path {
+    stroke: rgb(255 255 255 / 90%);
   }
 }
 
