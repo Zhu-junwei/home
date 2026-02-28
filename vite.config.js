@@ -23,14 +23,35 @@ export default ({ mode }) =>
           clientsClaim: true,
           runtimeCaching: [
             {
-              urlPattern: /(.*?)\.(js|css|woff2|woff|ttf)/, // js / css 静态资源缓存
+              urlPattern: /(.*?)\.(js|css|woff2|woff|ttf)/,
               handler: "CacheFirst",
               options: {
                 cacheName: "js-css-cache",
               },
             },
             {
-              urlPattern: /(.*?)\.(png|jpe?g|svg|gif|bmp|psd|tiff|tga|eps)/, // 图片缓存
+              // Icon assets: prioritize cache to reduce repeated network requests.
+              urlPattern: ({ request, url }) =>
+                request.destination === "image" &&
+                (/\.ico$/i.test(url.pathname) ||
+                  /\/images\/icon\//i.test(url.pathname) ||
+                  /icons\.duckduckgo\.com$/i.test(url.hostname) ||
+                  (/google\.com$/i.test(url.hostname) && /\/s2\/favicons/i.test(url.pathname))),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "icon-cache-v1",
+                cacheableResponse: {
+                  // 0 allows caching opaque cross-origin image responses.
+                  statuses: [0, 200],
+                },
+                expiration: {
+                  maxEntries: 800,
+                  maxAgeSeconds: 180 * 24 * 60 * 60,
+                },
+              },
+            },
+            {
+              urlPattern: /(.*?)\.(png|jpe?g|svg|gif|bmp|psd|tiff|tga|eps)/,
               handler: "NetworkFirst",
               options: {
                 cacheName: "image-cache-v2",

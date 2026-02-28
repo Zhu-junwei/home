@@ -1,7 +1,7 @@
 [
   {
     "icon": "Envelope",
-    "customIcon": "https://mail.900198.xyz/assets/mail-CSokca-y.png",
+    "customIcon": "/images/icon/email.png",
     "name": "邮箱",
     "link": "https://mail.900198.xyz/"
   },
@@ -12,6 +12,7 @@
   },
   {
     "icon": "CloudDownloadAlt",
+    "customIcon": "https://res.oplist.org/logo/logo.svg",
     "name": "云盘",
     "link": "https://openlist.900198.xyz/"
   },
@@ -22,7 +23,7 @@
   },
   {
     "icon": "Key",
-    "customIcon": "https://www.jetbrains.com/favicon.ico?r=1234",
+    "customIcon": "/images/icon/jetbrains.ico",
     "name": "JetBrains激活",
     "link": "https://jb.900198.xyz/"
   },
@@ -33,6 +34,7 @@
   },
   {
     "icon": "Link",
+    "customIcon": "/images/icon/sublink.ico",
     "name": "订阅转换",
     "link": "https://sublink.900198.xyz/"
   },

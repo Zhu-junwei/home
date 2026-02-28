@@ -22,7 +22,6 @@
                     class="site-icon"
                     :src="resolveImageIcon(item)"
                     :alt="item.name"
-                    loading="lazy"
                     decoding="async"
                     referrerpolicy="no-referrer"
                     @error="advanceImageIcon(item)"
@@ -85,8 +84,6 @@ const siteIcon = {
 };
 
 const imageIconIndexMap = ref({});
-const imageIconRetryCountMap = ref({});
-const imageIconRetryTimers = new Map();
 
 const isImageUrl = (icon) => {
   if (typeof icon !== "string") return false;
@@ -125,6 +122,7 @@ const getImageIconCandidates = (item) => {
 const resolveImageIcon = (item) => {
   const itemKey = getItemKey(item);
   const currentIndex = imageIconIndexMap.value[itemKey] || 0;
+  if (currentIndex < 0) return "";
   const iconCandidates = getImageIconCandidates(item);
   return iconCandidates[currentIndex] || "";
 };
@@ -144,34 +142,12 @@ const advanceImageIcon = (item) => {
     return;
   }
 
-  // Mobile networks may fail early; retry once after a short delay.
-  const retryCount = imageIconRetryCountMap.value[itemKey] || 0;
-  if (retryCount >= 1 || imageIconRetryTimers.has(itemKey)) return;
-
-  imageIconRetryCountMap.value = {
-    ...imageIconRetryCountMap.value,
-    [itemKey]: retryCount + 1,
+  // Stop image retries after all candidates fail, fallback to built-in icon component.
+  imageIconIndexMap.value = {
+    ...imageIconIndexMap.value,
+    [itemKey]: -1,
   };
-
-  const timer = setTimeout(() => {
-    imageIconIndexMap.value = {
-      ...imageIconIndexMap.value,
-      [itemKey]: 0,
-    };
-    imageIconRetryTimers.delete(itemKey);
-  }, 2500);
-
-  imageIconRetryTimers.set(itemKey, timer);
 };
-
-const clearRetryTimers = () => {
-  imageIconRetryTimers.forEach((timer) => clearTimeout(timer));
-  imageIconRetryTimers.clear();
-};
-
-onBeforeUnmount(() => {
-  clearRetryTimers();
-});
 
 const jumpLink = (item) => {
   if (!item?.link) return;

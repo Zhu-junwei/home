@@ -7,7 +7,7 @@
 
 <script setup>
 const statusUrl = "https://status.900198.xyz/";
-const iconCandidates = ["https://status.900198.xyz/favicon.ico", "/images/icon/favicon.ico"];
+const iconCandidates = ["/images/icon/status.ico"];
 
 const iconIndex = ref(0);
 const currentIcon = computed(() => iconCandidates[iconIndex.value] || iconCandidates[0]);
