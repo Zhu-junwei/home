@@ -1,6 +1,6 @@
 <template>
   <div
-    :class="['box cards', { 'calendar-mode': isCalendarMode }]"
+    :class="['box cards', { 'calendar-mode': isCalendarMode, 'mobile-capsule-mode': isMobileCapsuleMode }]"
     @mouseenter="closeShow = true"
     @mouseleave="closeShow = false"
   >
@@ -32,7 +32,7 @@
       />
       <template v-else>
         <TimeCapsule />
-        <MoreContent />
+        <MoreContent v-if="!isMobileCapsuleMode" />
       </template>
     </div>
   </div>
@@ -49,6 +49,10 @@ const YearCalendar = defineAsyncComponent(() => import("@/components/YearCalenda
 const store = mainStore();
 const closeShow = ref(false);
 const isCalendarMode = computed(() => store.boxContentType === "calendar");
+const isMobileCapsuleMode = computed(() => {
+  const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 9999;
+  return !isCalendarMode.value && (store.innerWidth ?? fallbackWidth) < 721;
+});
 const showActionIcons = computed(() => closeShow.value || store.getInnerWidth < 721);
 const showCloseIcon = computed(() => isCalendarMode.value || showActionIcons.value);
 
@@ -114,6 +118,34 @@ const closeBox = () => {
     width: 100%;
     max-width: 100%;
     height: calc(100% - 2rem);
+  }
+
+  &.mobile-capsule-mode {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    margin-left: 0;
+    width: 94vw;
+    max-width: 94vw;
+    height: 88vh;
+    max-height: 88vh;
+    border-radius: 6px;
+    z-index: 6;
+    cursor: default;
+    overflow: hidden;
+
+    .content {
+      height: 100%;
+      max-height: 100%;
+      padding: 18px 12px 12px;
+      overflow-y: auto;
+    }
+
+    .close {
+      top: 12px;
+      right: 12px;
+    }
   }
 
   &.calendar-mode {

@@ -14,12 +14,10 @@
         <Icon size="16">
           <QuoteLeft />
         </Icon>
-        <Transition name="fade" mode="out-in">
-          <div :key="descriptionText.hello + descriptionText.text" class="text">
-            <p>{{ descriptionText.hello }}</p>
-            <p>{{ descriptionText.text }}</p>
-          </div>
-        </Transition>
+        <div class="text">
+          <p>{{ descriptionText.hello }}</p>
+          <p>{{ descriptionText.text }}</p>
+        </div>
         <Icon size="16">
           <QuoteRight />
         </Icon>
@@ -40,9 +38,17 @@ const siteLogo = import.meta.env.VITE_SITE_MAIN_LOGO;
 const siteName = import.meta.env.VITE_SITE_NAME;
 
 // 简介区域文字
-const descriptionText = reactive({
-  hello: import.meta.env.VITE_DESC_HELLO,
-  text: import.meta.env.VITE_DESC_TEXT,
+const descriptionText = computed(() => {
+  if (store.boxOpenState) {
+    return {
+      hello: import.meta.env.VITE_DESC_HELLO_OTHER,
+      text: import.meta.env.VITE_DESC_TEXT_OTHER,
+    };
+  }
+  return {
+    hello: import.meta.env.VITE_DESC_HELLO,
+    text: import.meta.env.VITE_DESC_TEXT,
+  };
 });
 
 // 切换右侧功能区
@@ -53,19 +59,6 @@ const changeBox = () => {
   store.boxOpenState = !store.boxOpenState;
 };
 
-// 监听状态变化
-watch(
-  () => store.boxOpenState,
-  (value) => {
-    if (value) {
-      descriptionText.hello = import.meta.env.VITE_DESC_HELLO_OTHER;
-      descriptionText.text = import.meta.env.VITE_DESC_TEXT_OTHER;
-    } else {
-      descriptionText.hello = import.meta.env.VITE_DESC_HELLO;
-      descriptionText.text = import.meta.env.VITE_DESC_TEXT;
-    }
-  },
-);
 </script>
 
 <style lang="scss" scoped>
@@ -131,17 +124,24 @@ watch(
     padding: 1rem;
     margin-top: 3.5rem;
     max-width: 460px;
+    min-height: 132px;
     animation: fade 0.5s;
 
     .content {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      min-height: 100px;
 
       .text {
         margin: 0.75rem 1rem;
         line-height: 2rem;
         margin-right: auto;
         transition: opacity 0.2s;
+        min-height: 4rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
 
         p {
           &:nth-of-type(1) {
@@ -156,6 +156,16 @@ watch(
     }
     @media (max-width: 720px) {
       max-width: 100%;
+      min-height: 120px;
+
+      .content {
+        min-height: 88px;
+
+        .text {
+          min-height: 3.6rem;
+          line-height: 1.8rem;
+        }
+      }
     }
   }
 }

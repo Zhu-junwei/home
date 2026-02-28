@@ -8,8 +8,10 @@
     <main id="main" v-show="store.imgLoadStatus">
       <div class="container" v-show="!store.backgroundShow">
         <section class="all" v-show="!store.setOpenState">
-          <MainLeft v-show="!isCalendarMode && !(boxLeaving && boxLeavingIsCalendar)" />
-          <MainRight v-show="!store.boxOpenState && !isCalendarMode && !boxLeaving" />
+          <MainLeft v-show="!isMobileCapsuleMode && !isCalendarMode && !(boxLeaving && boxLeavingIsCalendar)" />
+          <MainRight
+            v-show="!isMobileCapsuleMode && !store.boxOpenState && !isCalendarMode && !boxLeaving"
+          />
           <Transition :name="boxTransitionName" @before-leave="onBoxBeforeLeave" @after-leave="onBoxAfterLeave">
             <Box v-if="store.boxOpenState" />
           </Transition>
@@ -22,14 +24,17 @@
       <Icon
         class="menu"
         size="24"
-        v-show="!store.backgroundShow && !isCalendarMode"
+        v-show="!store.backgroundShow && !isCalendarMode && !isMobileCapsuleMode"
         @click="store.mobileOpenState = !store.mobileOpenState"
       >
         <component :is="store.mobileOpenState ? CloseSmall : HamburgerButton" />
       </Icon>
       <!-- 页脚 -->
       <Transition name="fade" mode="out-in">
-        <Footer class="f-ter" v-show="!store.backgroundShow && !store.setOpenState && !isCalendarMode" />
+        <Footer
+          class="f-ter"
+          v-show="!store.backgroundShow && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
+        />
       </Transition>
     </main>
   </Transition>
@@ -53,10 +58,17 @@ import config from "@/../package.json";
 
 const store = mainStore();
 const isCalendarMode = computed(() => store.boxOpenState && store.boxContentType === "calendar");
+const isMobileViewport = computed(() => {
+  const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 9999;
+  return (store.innerWidth ?? fallbackWidth) < 721;
+});
+const isMobileCapsuleMode = computed(
+  () => isMobileViewport.value && store.boxOpenState && !isCalendarMode.value,
+);
 const boxLeaving = ref(false);
 const boxLeavingIsCalendar = ref(false);
 const boxTransitionName = computed(() =>
-  store.boxContentType === "calendar" || boxLeavingIsCalendar.value
+  isMobileViewport.value || store.boxContentType === "calendar" || boxLeavingIsCalendar.value
     ? "box-fade-fast"
     : "box-fade-scale",
 );
@@ -155,10 +167,9 @@ onBeforeUnmount(() => {
       left: 0;
       width: 100%;
       height: 100%;
-      background-color: #00000080;
-      backdrop-filter: blur(20px);
+      background-color: transparent;
+      backdrop-filter: none;
       z-index: 2;
-      animation: fade 0.5s;
     }
     @media (max-width: 1200px) {
       padding: 0 2vw;

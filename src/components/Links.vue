@@ -22,6 +22,9 @@
                     class="site-icon"
                     :src="resolveImageIcon(item)"
                     :alt="item.name"
+                    loading="lazy"
+                    decoding="async"
+                    referrerpolicy="no-referrer"
                     @error="advanceImageIcon(item)"
                   />
                   <component v-else :is="resolveIconComponent(item)" />
@@ -82,6 +85,8 @@ const siteIcon = {
 };
 
 const imageIconIndexMap = ref({});
+const imageIconRetryCountMap = ref({});
+const imageIconRetryTimers = new Map();
 
 const isImageUrl = (icon) => {
   if (typeof icon !== "string") return false;
@@ -95,9 +100,15 @@ const getSiteAutoIcons = (link) => {
   if (typeof link !== "string" || !link.trim()) return [];
   try {
     const url = new URL(link);
+    const { origin, hostname } = url;
     return [
-      // Keep a single stable auto-source to reduce request abort noise in devtools.
-      `https://icons.duckduckgo.com/ip3/${url.hostname}.ico`,
+      // Prefer site-origin icons first for faster success on mobile networks.
+      `${origin}/favicon.ico`,
+      `${origin}/apple-touch-icon.png`,
+      `${origin}/favicon.png`,
+      // Keep multiple public providers as fallback.
+      `https://icons.duckduckgo.com/ip3/${hostname}.ico`,
+      `https://www.google.com/s2/favicons?domain=${hostname}&sz=64`,
     ];
   } catch {
     return [];
@@ -122,11 +133,45 @@ const resolveIconComponent = (item) => siteIcon[item.icon] || Link;
 
 const advanceImageIcon = (item) => {
   const itemKey = getItemKey(item);
-  imageIconIndexMap.value = {
-    ...imageIconIndexMap.value,
-    [itemKey]: (imageIconIndexMap.value[itemKey] || 0) + 1,
+  const iconCandidates = getImageIconCandidates(item);
+  const currentIndex = imageIconIndexMap.value[itemKey] || 0;
+
+  if (currentIndex < iconCandidates.length - 1) {
+    imageIconIndexMap.value = {
+      ...imageIconIndexMap.value,
+      [itemKey]: currentIndex + 1,
+    };
+    return;
+  }
+
+  // Mobile networks may fail early; retry once after a short delay.
+  const retryCount = imageIconRetryCountMap.value[itemKey] || 0;
+  if (retryCount >= 1 || imageIconRetryTimers.has(itemKey)) return;
+
+  imageIconRetryCountMap.value = {
+    ...imageIconRetryCountMap.value,
+    [itemKey]: retryCount + 1,
   };
+
+  const timer = setTimeout(() => {
+    imageIconIndexMap.value = {
+      ...imageIconIndexMap.value,
+      [itemKey]: 0,
+    };
+    imageIconRetryTimers.delete(itemKey);
+  }, 2500);
+
+  imageIconRetryTimers.set(itemKey, timer);
 };
+
+const clearRetryTimers = () => {
+  imageIconRetryTimers.forEach((timer) => clearTimeout(timer));
+  imageIconRetryTimers.clear();
+};
+
+onBeforeUnmount(() => {
+  clearRetryTimers();
+});
 
 const jumpLink = (item) => {
   if (!item?.link) return;
