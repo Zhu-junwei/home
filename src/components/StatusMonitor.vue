@@ -1,8 +1,12 @@
-﻿<template>
-  <a class="status-link cards" :href="statusUrl" target="_blank" rel="noopener noreferrer">
+<template>
+  <button
+    type="button"
+    class="status-fab"
+    aria-label="网站状态"
+    @click="openStatus"
+  >
     <img class="icon" :src="currentIcon" alt="status-icon" @error="advanceIcon" />
-    <span class="title">网站状态</span>
-  </a>
+  </button>
 </template>
 
 <script setup>
@@ -17,41 +21,61 @@ const advanceIcon = () => {
     iconIndex.value += 1;
   }
 };
+
+const openStatus = () => {
+  window.open(statusUrl, "_blank", "noopener,noreferrer");
+};
 </script>
 
 <style lang="scss" scoped>
-.status-link {
-  margin-top: 0.75rem;
-  max-width: 460px;
-  width: 100%;
-  height: 54px;
-  padding: 0 0.9rem;
-  display: flex;
+.status-fab {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.7rem;
-  line-height: 1;
+  background: rgb(0 0 0 / 0%);
+  opacity: 0.38;
+  z-index: 41;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease,
+    transform 0.2s ease;
   animation: fade 0.5s;
 
   .icon {
-    width: 24px;
-    height: 24px;
+    width: 16px;
+    height: 16px;
     border-radius: 6px;
     object-fit: contain;
-    flex-shrink: 0;
-  }
-
-  .title {
-    font-size: 0.98rem;
-    line-height: 1;
+    opacity: 0.68;
+    transition: opacity 0.2s ease;
   }
 
   &:hover {
-    text-decoration: none;
+    background: rgb(0 0 0 / 52%);
+    opacity: 1;
   }
 
-  @media (max-width: 840px) {
-    max-width: 100%;
+  &:hover .icon {
+    opacity: 1;
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  @media (max-width: 720px) {
+    left: 12px;
+    bottom: 12px;
   }
 }
 </style>

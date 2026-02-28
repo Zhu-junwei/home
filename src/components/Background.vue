@@ -20,7 +20,28 @@
 
     <Teleport to="body">
       <div v-if="showDesktopDownload" class="download-zone">
-        <button type="button" class="down-btn" @click.stop="downloadCurrentBg">下载壁纸</button>
+        <button
+          type="button"
+          class="action-btn"
+          title="下载壁纸"
+          aria-label="下载壁纸"
+          @click.stop="downloadCurrentBg"
+        >
+          <span class="action-icon">
+            <DownloadOne theme="outline" size="16" fill="currentColor" />
+          </span>
+        </button>
+        <button
+          type="button"
+          class="action-btn"
+          title="刷新壁纸"
+          aria-label="刷新壁纸"
+          @click.stop="refreshCurrentBg"
+        >
+          <span :class="['action-icon', { spinning: refreshingBg }]">
+            <Refresh theme="outline" size="16" fill="currentColor" />
+          </span>
+        </button>
       </div>
     </Teleport>
   </div>
@@ -28,7 +49,9 @@
 
 <script setup>
 import { mainStore } from "@/store";
+import DownloadOne from "@icon-park/vue-next/es/icons/DownloadOne";
 import Error from "@icon-park/vue-next/es/icons/Error";
+import Refresh from "@icon-park/vue-next/es/icons/Refresh";
 import { ElMessage } from "element-plus/es/components/message/index";
 
 const store = mainStore();
@@ -82,7 +105,9 @@ const imageCrossOrigin = computed(() => {
 });
 
 const emit = defineEmits(["loadComplete"]);
-const bgRandom = Math.floor(Math.random() * 10 + 1);
+const LOCAL_BG_MAX = 10;
+const localBgIndex = ref(Math.floor(Math.random() * LOCAL_BG_MAX + 1));
+const refreshingBg = ref(false);
 
 const revokeDownloadBlob = () => {
   if (!downloadBlobUrl.value || !downloadBlobUrl.value.startsWith("blob:")) {
@@ -226,14 +251,36 @@ const downloadCurrentBg = async () => {
   });
 };
 
+const getNextLocalBgIndex = (exclude) => {
+  if (LOCAL_BG_MAX <= 1) return 1;
+  let next = Math.floor(Math.random() * LOCAL_BG_MAX + 1);
+  if (next === exclude) {
+    next = next % LOCAL_BG_MAX + 1;
+  }
+  return next;
+};
+
+const refreshCurrentBg = () => {
+  if (refreshingBg.value) return;
+  refreshingBg.value = true;
+  const numericType = Number(store.coverType);
+  if (numericType === 0) {
+    localBgIndex.value = getNextLocalBgIndex(localBgIndex.value);
+  }
+  if (numericType === 2 || numericType === 3) {
+    sourceIndex.value[numericType] = 0;
+  }
+  changeBg(numericType);
+};
+
 const changeBg = (type) => {
   const numericType = Number(type);
   if (numericType === 0) {
-    bgUrl.value = `/images/background${bgRandom}.jpg`;
+    bgUrl.value = `/images/background${localBgIndex.value}.jpg`;
     return;
   }
   if (numericType === 1) {
-    bgUrl.value = "https://bw.900198.xyz/img/latest";
+    bgUrl.value = `https://bw.900198.xyz/img/latest?t=${Date.now()}`;
     return;
   }
   if (numericType === 2 || numericType === 3) {
@@ -245,6 +292,7 @@ const changeBg = (type) => {
 };
 
 const imgLoadComplete = () => {
+  refreshingBg.value = false;
   renderedBgUrl.value = bgImageRef.value?.currentSrc || bgUrl.value || "";
   prepareDownloadBlob();
 
@@ -285,7 +333,7 @@ const imgLoadError = () => {
       fill: "#efefef",
     }),
   });
-  bgUrl.value = `/images/background${bgRandom}.jpg`;
+  bgUrl.value = `/images/background${localBgIndex.value}.jpg`;
 };
 
 watch(
@@ -330,6 +378,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  refreshingBg.value = false;
   clearTimeout(imgTimeout.value);
   if (calendarSwitchTimer) clearTimeout(calendarSwitchTimer);
   if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
@@ -406,40 +455,58 @@ onBeforeUnmount(() => {
   width: 180px;
   height: 130px;
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   align-items: flex-end;
   padding: 0 18px 16px 0;
   z-index: 40;
 
-  .down-btn {
+  .action-btn {
     border: 0;
-    color: #fff;
-    font-size: 14px;
+    color: rgb(255 255 255 / 26%);
+    font-size: 0;
     line-height: 1;
-    width: 98px;
+    width: 34px;
     height: 34px;
     border-radius: 8px;
-    background-color: rgb(0 0 0 / 36%);
+    background-color: rgb(0 0 0 / 0%);
     cursor: pointer;
-    opacity: 0.18;
-    transform: translateY(6px);
+    opacity: 0.38;
     transition:
-      opacity 0.2s ease,
-      transform 0.2s ease,
-      background-color 0.2s ease;
+      background-color 0.2s ease,
+      color 0.2s ease,
+      opacity 0.2s ease;
   }
 
-  &:hover .down-btn {
+  .action-btn:hover {
+    background-color: rgb(0 0 0 / 52%);
+    color: #fff;
     opacity: 1;
-    transform: translateY(0);
   }
 
-  .down-btn:hover {
-    background-color: rgb(0 0 0 / 56%);
-  }
-
-  .down-btn:active {
+  .action-btn:active {
     transform: scale(0.98);
+  }
+
+  .action-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center;
+  }
+
+  .action-icon.spinning {
+    animation: bg-refresh-spin 1s linear infinite;
+  }
+}
+
+@keyframes bg-refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
   }
 }
 

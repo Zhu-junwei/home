@@ -234,9 +234,6 @@ onBeforeUnmount(() => {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 3px 7px;
-      border-radius: 10px;
-      background: rgb(255 255 255 / 10%);
       pointer-events: none;
       transition:
         opacity 0.22s ease,
