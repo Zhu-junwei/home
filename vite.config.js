@@ -31,9 +31,14 @@ export default ({ mode }) =>
             },
             {
               urlPattern: /(.*?)\.(png|jpe?g|svg|gif|bmp|psd|tiff|tga|eps)/, // 图片缓存
-              handler: "CacheFirst",
+              handler: "NetworkFirst",
               options: {
-                cacheName: "image-cache",
+                cacheName: "image-cache-v2",
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 300,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                },
               },
             },
           ],

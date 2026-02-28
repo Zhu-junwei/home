@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-const CACHE_KEY = "home_social_links_cache_v1";
+const CACHE_KEY = "home_social_links_cache_v2";
 const defaultTip = "通过这里联系我吧";
 const socialTip = ref(defaultTip);
 const socialLinks = ref([]);
