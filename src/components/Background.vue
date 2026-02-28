@@ -1,8 +1,10 @@
 <template>
   <div :class="store.backgroundShow ? 'cover show' : 'cover'">
     <img
+      ref="bgImageRef"
       v-show="store.imgLoadStatus"
       :src="bgUrl"
+      :crossorigin="imageCrossOrigin"
       :class="['bg', { 'calendar-mode': isCalendarMode, instant: calendarSwitching }]"
       alt="cover"
       @load="imgLoadComplete"
@@ -15,16 +17,12 @@
         { hidden: store.backgroundShow || isCalendarMode, instant: calendarSwitching },
       ]"
     />
-    <Transition name="fade" mode="out-in">
-      <a
-        v-if="store.backgroundShow && store.coverType != '3'"
-        class="down"
-        :href="bgUrl"
-        target="_blank"
-      >
-        下载壁纸
-      </a>
-    </Transition>
+
+    <Teleport to="body">
+      <div v-if="showDesktopDownload" class="download-zone">
+        <button type="button" class="down-btn" @click.stop="downloadCurrentBg">下载壁纸</button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -35,10 +33,25 @@ import { ElMessage } from "element-plus/es/components/message/index";
 
 const store = mainStore();
 const isCalendarMode = computed(() => store.boxOpenState && store.boxContentType === "calendar");
+const isDesktop = computed(() => {
+  const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 0;
+  return (store.innerWidth ?? fallbackWidth) > 720;
+});
+const showDesktopDownload = computed(
+  () => isDesktop.value && store.imgLoadStatus && !isCalendarMode.value && !store.setOpenState,
+);
+
 const calendarSwitching = ref(false);
 const bgUrl = ref(null);
+const bgImageRef = ref(null);
+const renderedBgUrl = ref("");
 const imgTimeout = ref(null);
+const downloadBlobUrl = ref("");
+const preparingDownload = ref(false);
+const prepareTaskId = ref(0);
 let calendarSwitchTimer = null;
+let downloadRetryTimer = null;
+let prepareDownloadPromise = null;
 
 const sourceIndex = ref({
   2: 0,
@@ -51,9 +64,167 @@ const wallpaperSources = {
     () => `https://img.xjh.me/random_img.php?return=302&type=bg&ctype=acg&r=${Date.now()}`,
   ],
 };
+const corsCanvasHosts = new Set([
+  "picsum.photos",
+  "fastly.picsum.photos",
+  "www.loliapi.com",
+  "bw.900198.xyz",
+]);
+const imageCrossOrigin = computed(() => {
+  if (!bgUrl.value || typeof window === "undefined") return null;
+  try {
+    const url = new URL(bgUrl.value, window.location.href);
+    if (url.origin === window.location.origin) return null;
+    return corsCanvasHosts.has(url.hostname) ? "anonymous" : null;
+  } catch {
+    return null;
+  }
+});
 
 const emit = defineEmits(["loadComplete"]);
 const bgRandom = Math.floor(Math.random() * 10 + 1);
+
+const revokeDownloadBlob = () => {
+  if (!downloadBlobUrl.value || !downloadBlobUrl.value.startsWith("blob:")) {
+    downloadBlobUrl.value = "";
+    return;
+  }
+  URL.revokeObjectURL(downloadBlobUrl.value);
+  downloadBlobUrl.value = "";
+};
+
+const createBlobUrlFromResponse = async (response) => {
+  if (!response) return "";
+  try {
+    const blob = await response.blob();
+    if (!blob || blob.size <= 0) return "";
+    return URL.createObjectURL(blob);
+  } catch {
+    return "";
+  }
+};
+
+const captureCurrentImageAsBlob = async () => {
+  const imgEl = bgImageRef.value;
+  if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return "";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = imgEl.naturalWidth;
+    canvas.height = imgEl.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+    ctx.drawImage(imgEl, 0, 0);
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.95);
+    });
+    if (!blob) return "";
+    return URL.createObjectURL(blob);
+  } catch {
+    return "";
+  }
+};
+
+const readImageBlobFromCaches = async (url) => {
+  if (!("caches" in window) || !url) return "";
+  try {
+    const cacheNames = await caches.keys();
+    const imageCacheNames = cacheNames.filter((name) => name.includes("image-cache"));
+    for (const cacheName of imageCacheNames) {
+      const cache = await caches.open(cacheName);
+      let response = await cache.match(url, { ignoreSearch: false });
+      if (!response) {
+        response = await cache.match(url, { ignoreSearch: true });
+      }
+      const blobUrl = await createBlobUrlFromResponse(response);
+      if (blobUrl) return blobUrl;
+    }
+  } catch {
+    // ignore cache read failure
+  }
+  return "";
+};
+
+const prepareDownloadBlob = async () => {
+  if (!bgUrl.value) return "";
+  if (downloadBlobUrl.value) return downloadBlobUrl.value;
+  if (prepareDownloadPromise) return prepareDownloadPromise;
+
+  const taskId = ++prepareTaskId.value;
+  preparingDownload.value = true;
+  revokeDownloadBlob();
+
+  prepareDownloadPromise = (async () => {
+    const fromCanvas = await captureCurrentImageAsBlob();
+    if (taskId === prepareTaskId.value && fromCanvas) {
+      downloadBlobUrl.value = fromCanvas;
+      return fromCanvas;
+    }
+
+    const cacheTargetUrl = renderedBgUrl.value || bgUrl.value;
+    const fromCache = await readImageBlobFromCaches(cacheTargetUrl);
+    if (taskId === prepareTaskId.value && fromCache) {
+      downloadBlobUrl.value = fromCache;
+      return fromCache;
+    }
+
+    // Do not request network again here. We only use current rendered image/cache snapshot.
+    return "";
+  })();
+
+  try {
+    return await prepareDownloadPromise;
+  } finally {
+    if (taskId === prepareTaskId.value) {
+      preparingDownload.value = false;
+    }
+    prepareDownloadPromise = null;
+  }
+};
+
+const createDownloadFileName = () => {
+  const timeText = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  return `wallpaper-${timeText}.jpg`;
+};
+
+const triggerDownload = (href, fileName, openInNewTab = false) => {
+  if (!href) return;
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = fileName;
+  if (openInNewTab) link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+};
+
+const downloadCurrentBg = async () => {
+  if (!bgUrl.value) return;
+
+  if (!downloadBlobUrl.value) {
+    await prepareDownloadBlob();
+  }
+
+  const fileName = createDownloadFileName();
+  if (downloadBlobUrl.value) {
+    triggerDownload(downloadBlobUrl.value, fileName);
+    return;
+  }
+
+  if (renderedBgUrl.value && renderedBgUrl.value !== bgUrl.value) {
+    triggerDownload(renderedBgUrl.value, fileName, true);
+    ElMessage({
+      message: "已打开当前壁纸原图地址，请在新页面另存为",
+      grouping: true,
+    });
+    return;
+  }
+
+  ElMessage({
+    message: "未能获取当前壁纸缓存，可能受跨域限制，已阻止随机接口二次请求",
+    grouping: true,
+  });
+};
 
 const changeBg = (type) => {
   const numericType = Number(type);
@@ -62,7 +233,7 @@ const changeBg = (type) => {
     return;
   }
   if (numericType === 1) {
-    bgUrl.value = "https://api.dujin.org/bing/1920.php";
+    bgUrl.value = "https://bw.900198.xyz/img/latest";
     return;
   }
   if (numericType === 2 || numericType === 3) {
@@ -74,6 +245,16 @@ const changeBg = (type) => {
 };
 
 const imgLoadComplete = () => {
+  renderedBgUrl.value = bgImageRef.value?.currentSrc || bgUrl.value || "";
+  prepareDownloadBlob();
+
+  if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
+  // Retry once after SW/runtime cache settles.
+  downloadRetryTimer = setTimeout(() => {
+    if (!downloadBlobUrl.value) prepareDownloadBlob();
+    downloadRetryTimer = null;
+  }, 1200);
+
   imgTimeout.value = setTimeout(() => {
     store.setImgLoadStatus(true);
   }, Math.floor(Math.random() * (600 - 300 + 1)) + 300);
@@ -129,6 +310,21 @@ watch(
   },
 );
 
+watch(
+  () => bgUrl.value,
+  () => {
+    prepareTaskId.value += 1;
+    preparingDownload.value = false;
+    prepareDownloadPromise = null;
+    revokeDownloadBlob();
+    renderedBgUrl.value = "";
+    if (downloadRetryTimer) {
+      clearTimeout(downloadRetryTimer);
+      downloadRetryTimer = null;
+    }
+  },
+);
+
 onMounted(() => {
   changeBg(store.coverType);
 });
@@ -136,6 +332,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   clearTimeout(imgTimeout.value);
   if (calendarSwitchTimer) clearTimeout(calendarSwitchTimer);
+  if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
+  revokeDownloadBlob();
 });
 </script>
 
@@ -199,33 +397,55 @@ onBeforeUnmount(() => {
       transition: none !important;
     }
   }
+}
 
-  .down {
-    font-size: 16px;
-    color: white;
-    position: absolute;
-    bottom: 30px;
-    left: 0;
-    right: 0;
-    margin: 0 auto;
-    display: block;
-    padding: 20px 26px;
+.download-zone {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 180px;
+  height: 130px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 0 18px 16px 0;
+  z-index: 40;
+
+  .down-btn {
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+    width: 98px;
+    height: 34px;
     border-radius: 8px;
-    background-color: #00000030;
-    width: 120px;
-    height: 30px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    background-color: rgb(0 0 0 / 36%);
+    cursor: pointer;
+    opacity: 0.18;
+    transform: translateY(6px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease,
+      background-color 0.2s ease;
+  }
 
-    &:hover {
-      transform: scale(1.05);
-      background-color: #00000060;
-    }
+  &:hover .down-btn {
+    opacity: 1;
+    transform: translateY(0);
+  }
 
-    &:active {
-      transform: scale(1);
-    }
+  .down-btn:hover {
+    background-color: rgb(0 0 0 / 56%);
+  }
+
+  .down-btn:active {
+    transform: scale(0.98);
+  }
+}
+
+@media (max-width: 720px) {
+  .download-zone {
+    display: none;
   }
 }
 </style>
