@@ -14,44 +14,24 @@
     <div
       :class="[
         'gray',
-        { hidden: store.backgroundShow || isCalendarMode, instant: calendarSwitching },
+        { hidden: store.backgroundShow || store.backgroundPreviewMode || isCalendarMode, instant: calendarSwitching },
       ]"
     />
 
-    <Teleport to="body">
-      <div v-if="showDesktopDownload" class="download-zone">
-        <button
-          type="button"
-          class="action-btn"
-          title="下载壁纸"
-          aria-label="下载壁纸"
-          @click.stop="downloadCurrentBg"
-        >
-          <span class="action-icon">
-            <DownloadOne theme="outline" size="16" fill="currentColor" />
-          </span>
-        </button>
-        <button
-          type="button"
-          class="action-btn"
-          title="刷新壁纸"
-          aria-label="刷新壁纸"
-          @click.stop="refreshCurrentBg"
-        >
-          <span :class="['action-icon', { spinning: refreshingBg }]">
-            <Refresh theme="outline" size="16" fill="currentColor" />
-          </span>
-        </button>
-      </div>
-    </Teleport>
+    <BackgroundActionButtons
+      :visible="showDesktopActions"
+      :refreshing="refreshingBg"
+      @download="downloadCurrentBg"
+      @refresh="refreshCurrentBg"
+    />
   </div>
 </template>
 
 <script setup>
 import { mainStore } from "@/store";
-import DownloadOne from "@icon-park/vue-next/es/icons/DownloadOne";
 import Error from "@icon-park/vue-next/es/icons/Error";
-import Refresh from "@icon-park/vue-next/es/icons/Refresh";
+import BackgroundActionButtons from "@/components/BackgroundActionButtons.vue";
+import { WALLPAPER_LOCAL_MAX, getCoverWallpaperSourceCount, getCoverWallpaperUrl, getLocalWallpaperUrl } from "@/api";
 import { ElMessage } from "element-plus/es/components/message/index";
 
 const store = mainStore();
@@ -60,7 +40,7 @@ const isDesktop = computed(() => {
   const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 0;
   return (store.innerWidth ?? fallbackWidth) > 720;
 });
-const showDesktopDownload = computed(
+const showDesktopActions = computed(
   () => isDesktop.value && store.imgLoadStatus && !isCalendarMode.value && !store.setOpenState,
 );
 
@@ -80,13 +60,6 @@ const sourceIndex = ref({
   2: 0,
   3: 0,
 });
-const wallpaperSources = {
-  2: [() => `https://picsum.photos/1920/1080?random=${Date.now()}`],
-  3: [
-    () => `https://www.loliapi.com/acg/?r=${Date.now()}`,
-    () => `https://img.xjh.me/random_img.php?return=302&type=bg&ctype=acg&r=${Date.now()}`,
-  ],
-};
 const corsCanvasHosts = new Set([
   "picsum.photos",
   "fastly.picsum.photos",
@@ -105,8 +78,7 @@ const imageCrossOrigin = computed(() => {
 });
 
 const emit = defineEmits(["loadComplete"]);
-const LOCAL_BG_MAX = 10;
-const localBgIndex = ref(Math.floor(Math.random() * LOCAL_BG_MAX + 1));
+const localBgIndex = ref(Math.floor(Math.random() * WALLPAPER_LOCAL_MAX + 1));
 const refreshingBg = ref(false);
 
 const revokeDownloadBlob = () => {
@@ -239,7 +211,7 @@ const downloadCurrentBg = async () => {
   if (renderedBgUrl.value && renderedBgUrl.value !== bgUrl.value) {
     triggerDownload(renderedBgUrl.value, fileName, true);
     ElMessage({
-      message: "已打开当前壁纸原图地址，请在新页面另存为",
+      message: "已打开当前壁纸原图地址，请在新页面另存图片",
       grouping: true,
     });
     return;
@@ -252,10 +224,10 @@ const downloadCurrentBg = async () => {
 };
 
 const getNextLocalBgIndex = (exclude) => {
-  if (LOCAL_BG_MAX <= 1) return 1;
-  let next = Math.floor(Math.random() * LOCAL_BG_MAX + 1);
+  if (WALLPAPER_LOCAL_MAX <= 1) return 1;
+  let next = Math.floor(Math.random() * WALLPAPER_LOCAL_MAX + 1);
   if (next === exclude) {
-    next = next % LOCAL_BG_MAX + 1;
+    next = next % WALLPAPER_LOCAL_MAX + 1;
   }
   return next;
 };
@@ -275,20 +247,10 @@ const refreshCurrentBg = () => {
 
 const changeBg = (type) => {
   const numericType = Number(type);
-  if (numericType === 0) {
-    bgUrl.value = `/images/background${localBgIndex.value}.jpg`;
-    return;
-  }
-  if (numericType === 1) {
-    bgUrl.value = `https://bw.900198.xyz/img/latest?t=${Date.now()}`;
-    return;
-  }
-  if (numericType === 2 || numericType === 3) {
-    const list = wallpaperSources[numericType] || [];
-    const idx = sourceIndex.value[numericType] || 0;
-    const createUrl = list[idx] || list[0];
-    if (createUrl) bgUrl.value = createUrl();
-  }
+  bgUrl.value = getCoverWallpaperUrl(numericType, {
+    localBgIndex: localBgIndex.value,
+    sourceIndex: sourceIndex.value[numericType] || 0,
+  });
 };
 
 const imgLoadComplete = () => {
@@ -315,9 +277,9 @@ const imgAnimationEnd = () => {
 const imgLoadError = () => {
   const numericType = Number(store.coverType);
   if (numericType === 2 || numericType === 3) {
-    const list = wallpaperSources[numericType] || [];
+    const sourceCount = getCoverWallpaperSourceCount(numericType);
     const idx = sourceIndex.value[numericType] || 0;
-    if (idx < list.length - 1) {
+    if (idx < sourceCount - 1) {
       sourceIndex.value[numericType] = idx + 1;
       changeBg(numericType);
       return;
@@ -333,7 +295,7 @@ const imgLoadError = () => {
       fill: "#efefef",
     }),
   });
-  bgUrl.value = `/images/background${localBgIndex.value}.jpg`;
+  bgUrl.value = getLocalWallpaperUrl(localBgIndex.value);
 };
 
 watch(
@@ -382,6 +344,7 @@ onBeforeUnmount(() => {
   clearTimeout(imgTimeout.value);
   if (calendarSwitchTimer) clearTimeout(calendarSwitchTimer);
   if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
+  store.backgroundPreviewMode = false;
   revokeDownloadBlob();
 });
 </script>
@@ -448,71 +411,6 @@ onBeforeUnmount(() => {
   }
 }
 
-.download-zone {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  width: 180px;
-  height: 130px;
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  align-items: flex-end;
-  padding: 0 18px 16px 0;
-  z-index: 40;
-
-  .action-btn {
-    border: 0;
-    color: rgb(255 255 255 / 26%);
-    font-size: 0;
-    line-height: 1;
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background-color: rgb(0 0 0 / 0%);
-    cursor: pointer;
-    opacity: 0.38;
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease,
-      opacity 0.2s ease;
-  }
-
-  .action-btn:hover {
-    background-color: rgb(0 0 0 / 52%);
-    color: #fff;
-    opacity: 1;
-  }
-
-  .action-btn:active {
-    transform: scale(0.98);
-  }
-
-  .action-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transform-origin: center;
-  }
-
-  .action-icon.spinning {
-    animation: bg-refresh-spin 1s linear infinite;
-  }
-}
-
-@keyframes bg-refresh-spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 720px) {
-  .download-zone {
-    display: none;
-  }
-}
 </style>
+
+

@@ -6,7 +6,7 @@
   <!-- 主界面 -->
   <Transition name="fade" mode="out-in">
     <main id="main" v-show="store.imgLoadStatus">
-      <div class="container" v-show="!store.backgroundShow">
+      <div class="container" v-show="!store.backgroundShow && !store.backgroundPreviewMode">
         <section class="all" v-show="!store.setOpenState">
           <MainLeft v-show="!isMobileCapsuleMode && !isCalendarMode && !(boxLeaving && boxLeavingIsCalendar)" />
           <MainRight
@@ -24,7 +24,7 @@
       <Icon
         class="menu"
         size="24"
-        v-show="!store.backgroundShow && !isCalendarMode && !isMobileCapsuleMode"
+        v-show="!store.backgroundShow && !store.backgroundPreviewMode && !isCalendarMode && !isMobileCapsuleMode"
         @click="store.mobileOpenState = !store.mobileOpenState"
       >
         <component :is="store.mobileOpenState ? CloseSmall : HamburgerButton" />
@@ -33,11 +33,11 @@
       <Transition name="fade" mode="out-in">
         <Footer
           class="f-ter"
-          v-show="!store.backgroundShow && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
+          v-show="!store.backgroundShow && !store.backgroundPreviewMode && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
         />
       </Transition>
       <StatusMonitor
-        v-show="!store.backgroundShow && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
+        v-show="store.backgroundPreviewMode || (!store.backgroundShow && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode)"
       />
     </main>
   </Transition>
@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
       }
     }
     .f-ter {
-      top: 675px; // 721px - 46px
+      top: 659px; // 721px - 62px
       @media (min-width: 391px) {
         padding-left: 6px;
       }
