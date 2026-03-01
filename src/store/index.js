@@ -1,11 +1,16 @@
 import { defineStore } from "pinia";
 
+// 默认壁纸类型：0 默认壁纸，1 每日一图，2 随机风景，3 随机动漫
+const DEFAULT_COVER_TYPE = "3";
+// 本地持久化配置版本号：需要触发一次迁移时递增此值
+const PERSIST_VERSION = 1;
+
 export const mainStore = defineStore("main", {
   state: () => {
     return {
       imgLoadStatus: false, // 壁纸加载状态
       innerWidth: null, // 当前窗口宽度
-      coverType: "0", // 壁纸种类
+      coverType: DEFAULT_COVER_TYPE, // 壁纸种类
       siteStartShow: true, // 建站日期显示
       backgroundShow: false, // 壁纸展示状态
       backgroundPreviewMode: false, // 背景预览模式
@@ -14,6 +19,7 @@ export const mainStore = defineStore("main", {
       mobileFuncState: false, // 移动端功能区开启状态
       setOpenState: false, // 设置页面开启状态
       footerBlur: false, // 底栏模糊
+      persistVersion: 0, // 本地配置版本号（用于迁移）
     };
   },
   getters: {
@@ -35,14 +41,16 @@ export const mainStore = defineStore("main", {
     setImgLoadStatus(value) {
       this.imgLoadStatus = value;
     },
+    // 本地持久化迁移：版本升级时覆盖需要刷新的默认配置
+    runPersistMigration() {
+      if (this.persistVersion >= PERSIST_VERSION) return;
+      this.coverType = DEFAULT_COVER_TYPE;
+      this.persistVersion = PERSIST_VERSION;
+    },
   },
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: [
-      "coverType",
-      "siteStartShow",
-      "footerBlur",
-    ],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion"],
   },
 });
