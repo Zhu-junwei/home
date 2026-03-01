@@ -936,10 +936,15 @@ onBeforeUnmount(() => {
       position: absolute;
       top: 0;
       right: 0;
-      border-radius: 3px;
-      padding: 0 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
       font-size: 0.52rem;
-      line-height: 1.2;
+      line-height: 1;
       color: #fff;
       transform: translate(30%, -30%) scale(0.9);
       transform-origin: center;
