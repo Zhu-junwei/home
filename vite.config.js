@@ -1,21 +1,84 @@
 /* eslint-disable no-undef */
 import { defineConfig, loadEnv } from "vite";
 import { resolve } from "path";
+import { readFileSync } from "fs";
 import { VitePWA } from "vite-plugin-pwa";
 import vue from "@vitejs/plugin-vue";
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
 import viteCompression from "vite-plugin-compression";
 
+const SITE_LINKS_PATH = resolve(__dirname, "src/assets/siteLinks.json");
+const SITE_LINKS_JSONLD_TOKEN = "<!-- __SITE_LINKS_JSON_LD__ -->";
+
+const readSiteLinks = () => {
+  try {
+    const raw = readFileSync(SITE_LINKS_PATH, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn("[seo] failed to read siteLinks.json:", error);
+    return [];
+  }
+};
+
+const toAbsoluteHttpUrl = (url) => {
+  if (typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    return /^https?:$/i.test(parsed.protocol) ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+};
+
+const buildSiteLinksJsonLd = (siteName) => {
+  const links = readSiteLinks()
+    .map((item) => ({
+      name: typeof item?.name === "string" ? item.name.trim() : "",
+      url: toAbsoluteHttpUrl(item?.link),
+    }))
+    .filter((item) => item.name && item.url);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `${siteName || "Site"} Sitelinks`,
+    itemListElement: links.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      item: {
+        "@type": "WebPage",
+        name: item.name,
+        url: item.url,
+      },
+    })),
+  };
+};
+
+const injectSiteLinksJsonLd = (siteName) => ({
+  name: "inject-site-links-jsonld",
+  transformIndexHtml(html) {
+    if (!html.includes(SITE_LINKS_JSONLD_TOKEN)) return html;
+    const payload = JSON.stringify(buildSiteLinksJsonLd(siteName), null, 2);
+    const block = `<script type="application/ld+json">\n${payload}\n</script>`;
+    return html.replace(SITE_LINKS_JSONLD_TOKEN, block);
+  },
+});
+
 // https://vitejs.dev/config/
-export default ({ mode }) =>
-  defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd());
+  return {
     plugins: [
       vue(),
       AutoImport({
         imports: ["vue"],
       }),
       Components(),
+      injectSiteLinksJsonLd(env.VITE_SITE_NAME),
       VitePWA({
         registerType: "autoUpdate",
         workbox: {
@@ -65,9 +128,9 @@ export default ({ mode }) =>
           ],
         },
         manifest: {
-          name: loadEnv(mode, process.cwd()).VITE_SITE_NAME,
-          short_name: loadEnv(mode, process.cwd()).VITE_SITE_NAME,
-          description: loadEnv(mode, process.cwd()).VITE_SITE_DES,
+          name: env.VITE_SITE_NAME,
+          short_name: env.VITE_SITE_NAME,
+          description: env.VITE_SITE_DES,
           display: "standalone",
           start_url: "/",
           theme_color: "#424242",
@@ -125,4 +188,5 @@ export default ({ mode }) =>
         },
       },
     },
-  });
+  };
+});

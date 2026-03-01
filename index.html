@@ -5,6 +5,8 @@
     <meta http-equiv="Access-Control-Allow-Origin" content="*" />
     <!-- <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests"> -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="icon" href="%VITE_SITE_LOGO%" />
     <link rel="apple-touch-icon" href="%VITE_SITE_LOGO%" />
     <link rel="bookmark" href="%VITE_SITE_LOGO%" />
@@ -13,7 +15,34 @@
     <meta name="keywords" content="%VITE_SITE_KEYWORDS%" />
     <meta name="author" content="%VITE_SITE_AUTHOR%" />
     <meta name="theme-color" content="#424242" />
+    <link rel="canonical" href="https://%VITE_SITE_URL%" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="%VITE_SITE_NAME%" />
+    <meta property="og:title" content="%VITE_SITE_NAME%" />
+    <meta property="og:description" content="%VITE_SITE_DES%" />
+    <meta property="og:url" content="https://%VITE_SITE_URL%" />
+    <meta property="og:image" content="https://%VITE_SITE_URL%%VITE_SITE_LOGO%" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="%VITE_SITE_NAME%" />
+    <meta name="twitter:description" content="%VITE_SITE_DES%" />
+    <meta name="twitter:image" content="https://%VITE_SITE_URL%%VITE_SITE_LOGO%" />
     <title>%VITE_SITE_NAME%</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "%VITE_SITE_NAME%",
+        "url": "https://%VITE_SITE_URL%",
+        "description": "%VITE_SITE_DES%",
+        "author": {
+          "@type": "Person",
+          "name": "%VITE_SITE_AUTHOR%"
+        }
+      }
+    </script>
+        <!-- __SITE_LINKS_JSON_LD__ -->
+
     <!-- IE Out -->
     <script>
       if (/*@cc_on!@*/ false || (!!window.MSInputMethodContext && !!document.documentMode))
@@ -24,11 +53,11 @@
   </head>
 
   <body>
-    <!-- 主体内容 -->
+    <!-- App Root -->
     <div id="app"></div>
     <!-- noscript -->
     <noscript>
-      <div style="text-align: center">请开启 JavaScript</div>
+      <div style="text-align: center">Please enable JavaScript.</div>
     </noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
