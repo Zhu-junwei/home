@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://900198.xyz/sitemap.xml
