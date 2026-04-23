@@ -44,6 +44,12 @@
     "link": "https://sublink.900198.xyz/"
   },
   {
+    "icon": "Link",
+    "customIcon": "/images/icon/edgetunnel.svg",
+    "name": "CF订阅",
+    "link": "https://edgetunnel.biso.cc.cd/admin"
+  },
+  {
     "icon": "Pen",
     "name": "白板",
     "link": "https://excalidraw.900198.xyz/"

@@ -1,0 +1,19 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="arrow" x1="64" y1="38" x2="64" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#DDFBFF" />
+      <stop offset="1" stop-color="#57CFFF" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(64 64) scale(1.24) translate(-64 -64)">
+    <rect x="33" y="53" width="33" height="22" rx="11" stroke="#9BE8FF" stroke-width="8" />
+    <rect x="62" y="53" width="33" height="22" rx="11" stroke="#9BE8FF" stroke-width="8" />
+    <path d="M58 64H70" stroke="#DFFBFF" stroke-width="8" stroke-linecap="round" />
+
+    <path
+      d="M64 36C67.3137 36 70 38.6863 70 42V72H79.5C81.2887 72 82.1846 74.1637 80.9193 75.429L68.2426 88.1057C65.8995 90.4488 62.1005 90.4488 59.7574 88.1057L47.0807 75.429C45.8154 74.1637 46.7113 72 48.5 72H58V42C58 38.6863 60.6863 36 64 36Z"
+      fill="url(#arrow)"
+    />
+  </g>
+</svg>
