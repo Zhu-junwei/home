@@ -22,6 +22,11 @@
     "link": "https://drawdb.900198.xyz/"
   },
   {
+    "icon": "Link",
+    "name": "状态监控",
+    "link": "https://s.900198.xyz/"
+  },
+  {
     "icon": "Key",
     "customIcon": "/images/icon/jetbrains.ico",
     "name": "JetBrains激活",
