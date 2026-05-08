@@ -3,7 +3,7 @@
     <ElCollapse class="collapse" v-model="activeName" accordion>
       <ElCollapseItem title="个性壁纸" name="1">
         <div class="bg-set">
-          <ElRadioGroup v-model="coverType" text-color="#ffffff" @change="radioChange">
+          <ElRadioGroup v-model="coverType" text-color="#ffffff">
             <ElRadio value="0" size="large" border>默认壁纸</ElRadio>
             <ElRadio value="1" size="large" border>每日一图</ElRadio>
             <ElRadio value="2" size="large" border>随机风景</ElRadio>
@@ -29,7 +29,6 @@
 <script setup>
 import CheckSmall from "@icon-park/vue-next/es/icons/CheckSmall";
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
-import SuccessPicture from "@icon-park/vue-next/es/icons/SuccessPicture";
 import { ElCollapse, ElCollapseItem } from "element-plus/es/components/collapse/index";
 import { ElRadio, ElRadioGroup } from "element-plus/es/components/radio/index";
 import { ElSwitch } from "element-plus/es/components/switch/index";
@@ -39,22 +38,11 @@ import "element-plus/es/components/radio-group/style/css";
 import "element-plus/es/components/radio/style/css";
 import "element-plus/es/components/switch/style/css";
 import { mainStore } from "@/store";
-import { ElMessage } from "element-plus/es/components/message/index";
 import { storeToRefs } from "pinia";
 
 const store = mainStore();
 const { coverType, siteStartShow } = storeToRefs(store);
 const activeName = ref("1");
-
-const radioChange = () => {
-  ElMessage({
-    message: "壁纸更换成功",
-    icon: h(SuccessPicture, {
-      theme: "filled",
-      fill: "#efefef",
-    }),
-  });
-};
 </script>
 
 <style lang="scss" scoped>

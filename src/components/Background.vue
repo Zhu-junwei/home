@@ -21,7 +21,9 @@
     <BackgroundActionButtons
       :visible="showDesktopActions"
       :refreshing="refreshingBg"
+      :fixed="store.wallpaperFixed"
       @download="downloadCurrentBg"
+      @toggle-fixed="toggleFixedWallpaper"
       @refresh="refreshCurrentBg"
     />
   </div>
@@ -52,9 +54,18 @@ const imgTimeout = ref(null);
 const downloadBlobUrl = ref("");
 const preparingDownload = ref(false);
 const prepareTaskId = ref(0);
+const fixedBgObjectUrl = ref("");
+const pendingWallpaperChangeMessage = ref(false);
+const pendingFixedWallpaperUpdate = ref(false);
+const suppressNextWallpaperChangeMessage = ref(false);
+const wallpaperChangeMessageText = ref("壁纸切换中……");
 let calendarSwitchTimer = null;
 let downloadRetryTimer = null;
 let prepareDownloadPromise = null;
+let wallpaperChangeMessage = null;
+let wallpaperChangeMessageTimer = null;
+const FIXED_WALLPAPER_CACHE = "fixed-wallpaper-cache-v1";
+const FIXED_WALLPAPER_CACHE_KEY = "/__fixed-wallpaper/current";
 
 const sourceIndex = ref({
   2: 0,
@@ -90,6 +101,15 @@ const revokeDownloadBlob = () => {
   downloadBlobUrl.value = "";
 };
 
+const revokeFixedBgObjectUrl = () => {
+  if (!fixedBgObjectUrl.value || !fixedBgObjectUrl.value.startsWith("blob:")) {
+    fixedBgObjectUrl.value = "";
+    return;
+  }
+  URL.revokeObjectURL(fixedBgObjectUrl.value);
+  fixedBgObjectUrl.value = "";
+};
+
 const createBlobUrlFromResponse = async (response) => {
   if (!response) return "";
   try {
@@ -101,24 +121,28 @@ const createBlobUrlFromResponse = async (response) => {
   }
 };
 
-const captureCurrentImageAsBlob = async () => {
+const captureCurrentImageBlob = async () => {
   const imgEl = bgImageRef.value;
-  if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return "";
+  if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return null;
   try {
     const canvas = document.createElement("canvas");
     canvas.width = imgEl.naturalWidth;
     canvas.height = imgEl.naturalHeight;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return "";
+    if (!ctx) return null;
     ctx.drawImage(imgEl, 0, 0);
     const blob = await new Promise((resolve) => {
       canvas.toBlob(resolve, "image/jpeg", 0.95);
     });
-    if (!blob) return "";
-    return URL.createObjectURL(blob);
+    return blob || null;
   } catch {
-    return "";
+    return null;
   }
+};
+
+const captureCurrentImageAsBlob = async () => {
+  const blob = await captureCurrentImageBlob();
+  return blob ? URL.createObjectURL(blob) : "";
 };
 
 const readImageBlobFromCaches = async (url) => {
@@ -139,6 +163,140 @@ const readImageBlobFromCaches = async (url) => {
     // ignore cache read failure
   }
   return "";
+};
+
+const readImageBlobObjectFromCaches = async (url) => {
+  if (!("caches" in window) || !url) return null;
+  try {
+    const cacheNames = await caches.keys();
+    const imageCacheNames = cacheNames.filter((name) => name.includes("image-cache"));
+    for (const cacheName of imageCacheNames) {
+      const cache = await caches.open(cacheName);
+      let response = await cache.match(url, { ignoreSearch: false });
+      if (!response) {
+        response = await cache.match(url, { ignoreSearch: true });
+      }
+      if (!response) continue;
+      const blob = await response.blob();
+      if (blob && blob.size > 0) return blob;
+    }
+  } catch {
+    // ignore cache read failure
+  }
+  return null;
+};
+
+const getFixedWallpaperCache = async () => {
+  if (!("caches" in window)) return null;
+  try {
+    return await caches.open(FIXED_WALLPAPER_CACHE);
+  } catch {
+    return null;
+  }
+};
+
+const readFixedWallpaperBlob = async () => {
+  const cache = await getFixedWallpaperCache();
+  if (!cache) return null;
+  try {
+    const response = await cache.match(FIXED_WALLPAPER_CACHE_KEY);
+    if (!response) return null;
+    const blob = await response.blob();
+    return blob && blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveFixedWallpaperBlob = async (blob) => {
+  const cache = await getFixedWallpaperCache();
+  if (!cache || !blob || blob.size <= 0) return false;
+  try {
+    await cache.put(
+      FIXED_WALLPAPER_CACHE_KEY,
+      new Response(blob, {
+        headers: {
+          "Content-Type": blob.type || "image/jpeg",
+        },
+      }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const deleteFixedWallpaper = async () => {
+  const cache = await getFixedWallpaperCache();
+  if (!cache) return;
+  try {
+    await cache.delete(FIXED_WALLPAPER_CACHE_KEY);
+  } catch {
+    // ignore cache delete failure
+  }
+};
+
+const showFixedWallpaperBlob = (blob) => {
+  if (!blob || blob.size <= 0) return false;
+  revokeFixedBgObjectUrl();
+  fixedBgObjectUrl.value = URL.createObjectURL(blob);
+  bgUrl.value = fixedBgObjectUrl.value;
+  renderedBgUrl.value = fixedBgObjectUrl.value;
+  return true;
+};
+
+const restoreFixedWallpaper = async () => {
+  const blob = await readFixedWallpaperBlob();
+  return showFixedWallpaperBlob(blob);
+};
+
+const getCurrentWallpaperBlob = async () => {
+  const fromCanvas = await captureCurrentImageBlob();
+  if (fromCanvas) return fromCanvas;
+  return await readImageBlobObjectFromCaches(renderedBgUrl.value || bgUrl.value);
+};
+
+const closeWallpaperChangeMessage = () => {
+  if (wallpaperChangeMessageTimer) {
+    clearTimeout(wallpaperChangeMessageTimer);
+    wallpaperChangeMessageTimer = null;
+  }
+  if (wallpaperChangeMessage) {
+    wallpaperChangeMessage.close();
+    wallpaperChangeMessage = null;
+  }
+};
+
+const showWallpaperChangingMessage = () => {
+  if (wallpaperChangeMessageTimer) {
+    clearTimeout(wallpaperChangeMessageTimer);
+    wallpaperChangeMessageTimer = null;
+  }
+  wallpaperChangeMessageText.value = "壁纸切换中……";
+  if (wallpaperChangeMessage) return;
+  wallpaperChangeMessage = ElMessage({
+    message: h({
+      setup() {
+        return () => wallpaperChangeMessageText.value;
+      },
+    }),
+    duration: 0,
+    grouping: true,
+  });
+};
+
+const finishWallpaperChangeMessage = () => {
+  if (!wallpaperChangeMessage) {
+    showWallpaperChangingMessage();
+  }
+  wallpaperChangeMessageText.value = "壁纸更换成功";
+  wallpaperChangeMessageTimer = setTimeout(() => {
+    closeWallpaperChangeMessage();
+  }, 1500);
+};
+
+const showWallpaperChangedMessage = () => {
+  finishWallpaperChangeMessage();
 };
 
 const prepareDownloadBlob = async () => {
@@ -223,6 +381,35 @@ const downloadCurrentBg = async () => {
   });
 };
 
+const toggleFixedWallpaper = async () => {
+  if (store.wallpaperFixed) {
+    store.wallpaperFixed = false;
+    await deleteFixedWallpaper();
+    ElMessage({
+      message: "已取消固定壁纸",
+      grouping: true,
+    });
+    return;
+  }
+
+  const blob = await getCurrentWallpaperBlob();
+  const saved = await saveFixedWallpaperBlob(blob);
+  if (!saved) {
+    ElMessage({
+      message: "当前壁纸无法固定，可能受跨域限制",
+      grouping: true,
+    });
+    return;
+  }
+
+  store.wallpaperFixed = true;
+  showFixedWallpaperBlob(blob);
+  ElMessage({
+    message: "已固定当前壁纸",
+    grouping: true,
+  });
+};
+
 const getNextLocalBgIndex = (exclude) => {
   if (WALLPAPER_LOCAL_MAX <= 1) return 1;
   let next = Math.floor(Math.random() * WALLPAPER_LOCAL_MAX + 1);
@@ -233,7 +420,7 @@ const getNextLocalBgIndex = (exclude) => {
 };
 
 const refreshCurrentBg = () => {
-  if (refreshingBg.value) return;
+  if (refreshingBg.value || store.wallpaperFixed) return;
   refreshingBg.value = true;
   const numericType = Number(store.coverType);
   if (numericType === 0) {
@@ -247,16 +434,39 @@ const refreshCurrentBg = () => {
 
 const changeBg = (type) => {
   const numericType = Number(type);
+  revokeFixedBgObjectUrl();
   bgUrl.value = getCoverWallpaperUrl(numericType, {
     localBgIndex: localBgIndex.value,
     sourceIndex: sourceIndex.value[numericType] || 0,
   });
 };
 
-const imgLoadComplete = () => {
+const imgLoadComplete = async () => {
   refreshingBg.value = false;
   renderedBgUrl.value = bgImageRef.value?.currentSrc || bgUrl.value || "";
   prepareDownloadBlob();
+
+  if (pendingFixedWallpaperUpdate.value) {
+    const blob = await getCurrentWallpaperBlob();
+    const saved = await saveFixedWallpaperBlob(blob);
+    pendingFixedWallpaperUpdate.value = false;
+    if (!saved) {
+      store.wallpaperFixed = false;
+      await deleteFixedWallpaper();
+      ElMessage({
+        message: "壁纸已切换，但当前图片无法继续固定",
+        grouping: true,
+      });
+    }
+  }
+
+  if (pendingWallpaperChangeMessage.value) {
+    pendingWallpaperChangeMessage.value = false;
+    if (!suppressNextWallpaperChangeMessage.value) {
+      showWallpaperChangedMessage();
+    }
+    suppressNextWallpaperChangeMessage.value = false;
+  }
 
   if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
   // Retry once after SW/runtime cache settles.
@@ -287,7 +497,26 @@ const imgLoadError = () => {
     sourceIndex.value[numericType] = 0;
   }
 
+  if (store.wallpaperFixed && pendingFixedWallpaperUpdate.value) {
+    pendingWallpaperChangeMessage.value = false;
+    pendingFixedWallpaperUpdate.value = false;
+    closeWallpaperChangeMessage();
+    void restoreFixedWallpaper();
+    ElMessage({
+      message: "壁纸加载失败，已保留原固定壁纸",
+      icon: h(Error, {
+        theme: "filled",
+        fill: "#efefef",
+      }),
+    });
+    return;
+  }
+
   console.error("壁纸加载失败:", bgUrl.value);
+  pendingWallpaperChangeMessage.value = false;
+  pendingFixedWallpaperUpdate.value = false;
+  suppressNextWallpaperChangeMessage.value = true;
+  closeWallpaperChangeMessage();
   ElMessage({
     message: "壁纸加载失败，已临时切换回默认壁纸",
     icon: h(Error, {
@@ -301,6 +530,10 @@ const imgLoadError = () => {
 watch(
   () => store.coverType,
   (value) => {
+    pendingWallpaperChangeMessage.value = true;
+    pendingFixedWallpaperUpdate.value = store.wallpaperFixed;
+    suppressNextWallpaperChangeMessage.value = false;
+    showWallpaperChangingMessage();
     const numericType = Number(value);
     if (numericType === 2 || numericType === 3) {
       sourceIndex.value[numericType] = 0;
@@ -335,7 +568,16 @@ watch(
   },
 );
 
-onMounted(() => {
+onMounted(async () => {
+  if (store.wallpaperFixed) {
+    const restored = await restoreFixedWallpaper();
+    if (restored) return;
+    store.wallpaperFixed = false;
+    ElMessage({
+      message: "固定壁纸缓存已失效，已恢复随机壁纸",
+      grouping: true,
+    });
+  }
   changeBg(store.coverType);
 });
 
@@ -346,6 +588,8 @@ onBeforeUnmount(() => {
   if (downloadRetryTimer) clearTimeout(downloadRetryTimer);
   store.backgroundPreviewMode = false;
   revokeDownloadBlob();
+  revokeFixedBgObjectUrl();
+  closeWallpaperChangeMessage();
 });
 </script>
 

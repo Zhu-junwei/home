@@ -14,6 +14,7 @@ export const mainStore = defineStore("main", {
       siteStartShow: true, // 建站日期显示
       backgroundShow: false, // 壁纸展示状态
       backgroundPreviewMode: false, // 背景预览模式
+      wallpaperFixed: false, // 固定当前壁纸
       boxOpenState: false, // 盒子开启状态
       mobileOpenState: false, // 移动端开启状态
       mobileFuncState: false, // 移动端功能区开启状态
@@ -51,6 +52,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed"],
   },
 });

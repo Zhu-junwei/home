@@ -1,12 +1,31 @@
 ﻿<template>
   <Teleport to="body">
-    <div v-if="visible" class="download-zone">
+    <div v-if="visible" :class="['download-zone', { 'fullscreen-mode': isFullscreen }]">
       <button type="button" class="action-btn" title="下载壁纸" aria-label="下载壁纸" @click.stop="$emit('download')">
         <span class="action-icon">
           <DownloadOne theme="outline" size="16" fill="currentColor" />
         </span>
       </button>
-      <button type="button" class="action-btn" title="刷新壁纸" aria-label="刷新壁纸" @click.stop="$emit('refresh')">
+      <button
+        type="button"
+        :class="['action-btn', 'pin-btn', { active: fixed }]"
+        :title="fixed ? '取消固定壁纸' : '固定当前壁纸'"
+        :aria-label="fixed ? '取消固定壁纸' : '固定当前壁纸'"
+        :aria-pressed="fixed"
+        @click.stop="$emit('toggleFixed')"
+      >
+        <span class="action-icon">
+          <Pushpin theme="outline" size="16" fill="currentColor" />
+        </span>
+      </button>
+      <button
+        type="button"
+        class="action-btn"
+        :disabled="fixed"
+        :title="fixed ? '壁纸已固定，取消固定后可刷新' : '刷新壁纸'"
+        :aria-label="fixed ? '壁纸已固定，取消固定后可刷新' : '刷新壁纸'"
+        @click.stop="$emit('refresh')"
+      >
         <span :class="['action-icon', { spinning: refreshing }]">
           <Refresh theme="outline" size="16" fill="currentColor" />
         </span>
@@ -46,6 +65,7 @@
 import { mainStore } from "@/store";
 import { useFullscreen } from "@/composables/useFullscreen";
 import DownloadOne from "@icon-park/vue-next/es/icons/DownloadOne";
+import Pushpin from "@icon-park/vue-next/es/icons/Pushpin";
 import Refresh from "@icon-park/vue-next/es/icons/Refresh";
 import FullScreen from "@icon-park/vue-next/es/icons/FullScreen";
 import OffScreen from "@icon-park/vue-next/es/icons/OffScreen";
@@ -62,9 +82,13 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  fixed: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-defineEmits(["download", "refresh"]);
+defineEmits(["download", "toggleFixed", "refresh"]);
 
 const store = mainStore();
 const { isFullscreen, toggleFullscreen, setupFullscreenListener, cleanupFullscreenListener } = useFullscreen({
@@ -127,6 +151,28 @@ onBeforeUnmount(() => {
     opacity: 1;
   }
 
+  .action-btn.active {
+    background-color: transparent;
+    color: rgb(255 255 255 / 26%);
+    opacity: 0.38;
+  }
+
+  .pin-btn {
+    opacity: 0.18;
+  }
+
+  .action-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.18;
+    transform: none;
+  }
+
+  .action-btn:disabled:hover {
+    background-color: transparent;
+    color: rgb(255 255 255 / 26%);
+    opacity: 0.18;
+  }
+
   .action-btn:focus-visible {
     background-color: rgb(0 0 0 / 52%);
     color: #fff;
@@ -148,6 +194,16 @@ onBeforeUnmount(() => {
 
   .action-icon.spinning {
     animation: bg-refresh-spin 1s linear infinite;
+  }
+
+  &.fullscreen-mode {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  &.fullscreen-mode:hover,
+  &.fullscreen-mode:focus-within {
+    opacity: 1;
   }
 }
 
