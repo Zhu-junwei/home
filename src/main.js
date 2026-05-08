@@ -13,7 +13,9 @@ const app = createApp(App);
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
 
-const store = mainStore(pinia);
+app.use(pinia);
+
+const store = mainStore();
 // 首次启动执行本地持久化迁移
 store.runPersistMigration();
 
@@ -49,5 +51,4 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-app.use(pinia);
 app.mount("#app");
