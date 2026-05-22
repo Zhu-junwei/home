@@ -17,9 +17,10 @@
     "link": "https://openlist.900198.xyz/"
   },
   {
-    "icon": "Database",
-    "name": "drawdb",
-    "link": "https://drawdb.900198.xyz/"
+    "icon": "CloudDownloadAlt",
+    "customIcon": "/images/icon/2fa.svg",
+    "name": "2FA",
+    "link": "https://2fa.900198.xyz/"
   },
   {
     "icon": "Link",
@@ -31,6 +32,11 @@
     "customIcon": "/images/icon/jetbrains.ico",
     "name": "JetBrains激活",
     "link": "https://jb.900198.xyz/"
+  },
+  {
+    "icon": "Database",
+    "name": "drawdb",
+    "link": "https://drawdb.900198.xyz/"
   },
   {
     "icon": "bw",
