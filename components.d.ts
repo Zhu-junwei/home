@@ -17,7 +17,6 @@ declare module '@vue/runtime-core' {
     MoreContent: typeof import('./src/components/MoreContent.vue')['default']
     Set: typeof import('./src/components/Set.vue')['default']
     SocialLinks: typeof import('./src/components/SocialLinks.vue')['default']
-    StatusMonitor: typeof import('./src/components/StatusMonitor.vue')['default']
     TimeCapsule: typeof import('./src/components/TimeCapsule.vue')['default']
     YearCalendar: typeof import('./src/components/YearCalendar.vue')['default']
   }

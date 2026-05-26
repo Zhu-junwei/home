@@ -36,9 +36,6 @@
           v-show="!store.backgroundShow && !store.backgroundPreviewMode && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
         />
       </Transition>
-      <StatusMonitor
-        v-show="store.backgroundPreviewMode || (!store.backgroundShow && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode)"
-      />
     </main>
   </Transition>
 </template>
@@ -55,7 +52,6 @@ import MainLeft from "@/views/Main/Left.vue";
 import MainRight from "@/views/Main/Right.vue";
 import Background from "@/components/Background.vue";
 import Footer from "@/components/Footer.vue";
-import StatusMonitor from "@/components/StatusMonitor.vue";
 import Box from "@/views/Box/index.vue";
 import MoreSet from "@/views/MoreSet/index.vue";
 import config from "@/../package.json";
