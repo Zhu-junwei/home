@@ -15,7 +15,11 @@
         <SwiperSlide v-for="site in siteLinksList" :key="site[0]?.name || site.length">
           <ElRow class="link-all" :gutter="20">
             <ElCol v-for="(item, index) in site" :key="item.link || item.name" :span="8">
-              <div class="item cards" :style="index < 3 ? 'margin-bottom: 20px' : null" @click="jumpLink(item)">
+              <div
+                class="item cards"
+                :style="index < 3 ? 'margin-bottom: 20px' : null"
+                @click="jumpLink(item)"
+              >
                 <Icon size="26">
                   <img
                     v-if="resolveImageIcon(item)"
@@ -28,6 +32,20 @@
                   />
                   <component v-else :is="resolveIconComponent(item)" />
                 </Icon>
+                <a
+                  v-if="shouldShowAnonymousInbox(item)"
+                  class="anonymous-inbox"
+                  :href="MAIL_PUBLIC_INBOX_URL"
+                  target="_blank"
+                  rel="noreferrer"
+                  title="匿名收件"
+                  aria-label="匿名收件"
+                  @click.stop
+                >
+                  <Icon size="12">
+                    <Inbox />
+                  </Icon>
+                </a>
                 <span class="name text-hidden">{{ item.name }}</span>
               </div>
             </ElCol>
@@ -49,6 +67,7 @@
 <script setup>
 import { Icon } from "@vicons/utils";
 import Envelope from "@vicons/fa/Envelope";
+import Inbox from "@vicons/fa/Inbox";
 import Tv from "@vicons/fa/Tv";
 import CloudDownloadAlt from "@vicons/fa/CloudDownloadAlt";
 import Database from "@vicons/fa/Database";
@@ -63,7 +82,10 @@ import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper/modules";
 
 const CACHE_KEY = "home_site_links_cache_v1";
+const MAIL_WEBSITE_CONFIG_URL = "https://mail.900198.xyz/api/setting/websiteConfig";
+const MAIL_PUBLIC_INBOX_URL = "https://mail.900198.xyz/public-inbox";
 const siteLinks = ref([]);
+const anonymousReceiveEnabled = ref(false);
 
 const siteLinksList = computed(() => {
   const result = [];
@@ -113,8 +135,8 @@ const getSiteAutoIcons = (link) => {
 };
 
 const getImageIconCandidates = (item) => {
-  const customIconCandidates = [item.customIcon, item.iconUrl, item.iconImage, item.icon].filter((icon) =>
-    isImageUrl(icon),
+  const customIconCandidates = [item.customIcon, item.iconUrl, item.iconImage, item.icon].filter(
+    (icon) => isImageUrl(icon),
   );
   return [...new Set([...customIconCandidates, ...getSiteAutoIcons(item.link)])];
 };
@@ -149,6 +171,17 @@ const advanceImageIcon = (item) => {
   };
 };
 
+const isMailLink = (item) => {
+  if (typeof item?.link !== "string") return false;
+  try {
+    return new URL(item.link).hostname === "mail.900198.xyz";
+  } catch {
+    return false;
+  }
+};
+
+const shouldShowAnonymousInbox = (item) => anonymousReceiveEnabled.value && isMailLink(item);
+
 const jumpLink = (item) => {
   if (!item?.link) return;
   window.open(item.link, "_blank");
@@ -182,9 +215,23 @@ const loadSiteLinks = async () => {
   }
 };
 
+const loadMailWebsiteConfig = async () => {
+  try {
+    const url = new URL(MAIL_WEBSITE_CONFIG_URL);
+    url.searchParams.set("_ts", `${Date.now()}`);
+    const res = await fetch(url.toString(), { cache: "no-store" });
+    if (!res.ok) return;
+    const payload = await res.json();
+    anonymousReceiveEnabled.value = payload?.data?.anonymousReceive === 0;
+  } catch (error) {
+    console.warn("[Links] mail website config load failed:", error);
+  }
+};
+
 onMounted(() => {
   restoreFromCache();
   loadSiteLinks();
+  loadMailWebsiteConfig();
 });
 </script>
 
@@ -228,6 +275,7 @@ onMounted(() => {
     height: 220px;
 
     .item {
+      position: relative;
       height: 100px;
       width: 100%;
       display: flex;
@@ -253,6 +301,32 @@ onMounted(() => {
         object-fit: contain;
       }
 
+      .anonymous-inbox {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 1px solid rgb(255 255 255 / 56%);
+        border-radius: 50%;
+        color: #fff;
+        background: rgb(32 150 104 / 88%);
+        box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          transform 0.2s,
+          background 0.2s;
+
+        &:hover {
+          background: rgb(38 184 124 / 96%);
+          transform: translateY(-1px);
+        }
+      }
+
       @media (min-width: 720px) and (max-width: 820px) {
         .name {
           display: none;
@@ -261,6 +335,11 @@ onMounted(() => {
 
       @media (max-width: 720px) {
         height: 80px;
+
+        .anonymous-inbox {
+          right: 8px;
+          bottom: 8px;
+        }
       }
 
       @media (max-width: 460px) {
