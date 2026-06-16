@@ -84,6 +84,12 @@ export default defineConfig(({ mode }) => {
         workbox: {
           skipWaiting: true,
           clientsClaim: true,
+          navigateFallback: "index.html",
+          navigateFallbackDenylist: [
+            /\/sitemap\.xml$/,
+            /\/robots\.txt$/,
+            /\/manifest\.webmanifest$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /(.*?)\.(js|css|woff2|woff|ttf)/,
