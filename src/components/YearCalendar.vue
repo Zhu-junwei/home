@@ -443,6 +443,31 @@ const clearDayHover = () => {
   hoverDetail.value.data = null;
 };
 
+const scrollToCurrentMonth = () => {
+  if (displayYear.value !== currentYear.value) return;
+  nextTick(() => {
+    const el = calendarRef.value;
+    if (!el) return;
+    const container = el.querySelector(".calendar-scroll");
+    if (!container) return;
+    const cards = container.querySelectorAll(".month-card");
+    const target = cards[now.value.getMonth()];
+    if (!target) return;
+    const cr = container.getBoundingClientRect();
+    const tr = target.getBoundingClientRect();
+    container.scrollTop += tr.top - cr.top;
+  });
+};
+
+const scrollToTop = () => {
+  nextTick(() => {
+    const el = calendarRef.value;
+    if (!el) return;
+    const container = el.querySelector(".calendar-scroll");
+    if (container) container.scrollTop = 0;
+  });
+};
+
 const goPrevYear = () => {
   displayYear.value -= 1;
   clearDayHover();
@@ -534,13 +559,15 @@ const months = computed(() =>
 );
 const displayedMonths = computed(() => months.value);
 
-onMounted(() => {
+onMounted(async () => {
   if (Number.isInteger(props.initialYear)) {
     displayYear.value = props.initialYear;
   }
   updateInteractionMode();
   updateCalendarColumns();
-  loadHolidayYear(displayYear.value);
+  scrollToCurrentMonth();
+  await loadHolidayYear(displayYear.value);
+  scrollToCurrentMonth();
   timer = setInterval(() => {
     now.value = new Date();
   }, 60 * 1000);
@@ -553,8 +580,13 @@ onMounted(() => {
   document.addEventListener("click", handleDocumentClick, true);
 });
 
-watch(displayYear, (year) => {
-  loadHolidayYear(year);
+watch(displayYear, async (year) => {
+  await loadHolidayYear(year);
+  if (year === currentYear.value) {
+    scrollToCurrentMonth();
+  } else {
+    scrollToTop();
+  }
 });
 
 watch(currentYear, (newYear, oldYear) => {
