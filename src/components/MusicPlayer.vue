@@ -22,7 +22,10 @@
       <div
         v-if="coverBgEnabled && coverUrl"
         class="panel-cover-bg"
-        :style="{ backgroundImage: `url(${coverUrl})` }"
+        :style="{
+          backgroundImage: `url(${coverUrl})`,
+          filter: `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
+        }"
       ></div>
       <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart="onPanelDragStart">
         <div
@@ -169,7 +172,14 @@ const MODES = [
   { key: "random", label: "随机播放", icon: Shuffle },
 ];
 const store = mainStore();
-const { musicMode, musicAutoPlay, musicEnabled, lyricsEnabled } = storeToRefs(store);
+const {
+  musicMode,
+  musicAutoPlay,
+  musicEnabled,
+  lyricsEnabled,
+  musicCoverBlur,
+  musicCoverBrightness,
+} = storeToRefs(store);
 const modeIndex = computed(() => {
   const i = MODES.findIndex((m) => m.key === musicMode.value);
   return i >= 0 ? i : 0;
@@ -1228,7 +1238,7 @@ window.addEventListener("touchend", onDragEnd);
   overflow: hidden;
 }
 
-/* 封面背景层：铺满面板，轻度虚化 + 半透明遮罩 */
+/* 封面背景层：铺满面板，轻度虚化 + 半透明遮罩（blur/brightness 由全局设置控制） */
 .panel-cover-bg {
   position: absolute;
   inset: 0;
@@ -1236,7 +1246,6 @@ window.addEventListener("touchend", onDragEnd);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  filter: blur(6px) brightness(0.85);
   transform: scale(1.15); // 略放大避免 blur 边缘露白
   pointer-events: none;
 }

@@ -41,6 +41,14 @@
             :inactive-icon="CloseSmall"
           />
         </div>
+        <div class="item slider-item">
+          <span class="text">封面模糊度</span>
+          <ElSlider v-model="musicCoverBlur" :min="0" :max="20" :step="1" />
+        </div>
+        <div class="item slider-item">
+          <span class="text">封面亮度</span>
+          <ElSlider v-model="musicCoverBrightness" :min="0.3" :max="1.5" :step="0.05" />
+        </div>
       </ElCollapseItem>
     </ElCollapse>
   </div>
@@ -52,16 +60,25 @@ import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
 import { ElCollapse, ElCollapseItem } from "element-plus/es/components/collapse/index";
 import { ElRadio, ElRadioGroup } from "element-plus/es/components/radio/index";
 import { ElSwitch } from "element-plus/es/components/switch/index";
+import { ElSlider } from "element-plus/es/components/slider/index";
 import "element-plus/es/components/collapse/style/css";
 import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/radio-group/style/css";
 import "element-plus/es/components/radio/style/css";
 import "element-plus/es/components/switch/style/css";
+import "element-plus/es/components/slider/style/css";
 import { mainStore } from "@/store";
 import { storeToRefs } from "pinia";
 
 const store = mainStore();
-const { coverType, siteStartShow, musicEnabled, musicAutoPlay } = storeToRefs(store);
+const {
+  coverType,
+  siteStartShow,
+  musicEnabled,
+  musicAutoPlay,
+  musicCoverBlur,
+  musicCoverBrightness,
+} = storeToRefs(store);
 const activeName = ref("1");
 </script>
 
@@ -107,6 +124,18 @@ const activeName = ref("1");
                 margin-right: 0;
               }
             }
+          }
+        }
+        // 滑块项：文字与滑块上下排列，滑块占满整行
+        .item.slider-item {
+          flex-direction: column;
+          align-items: stretch;
+          margin: 12px 0;
+          .text {
+            margin-bottom: 6px;
+          }
+          .el-slider {
+            width: 100%;
           }
         }
         .el-radio-group {

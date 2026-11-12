@@ -27,6 +27,8 @@ export const mainStore = defineStore("main", {
       musicAutoPlay: false, // 音乐自动播放
       musicMode: "order", // 播放模式：order 列表循环 / single 单曲循环 / random 随机
       lyricsEnabled: true, // 歌词显示开关
+      musicCoverBlur: 2, // 封面背景模糊度（px，0~20）
+      musicCoverBrightness: 0.55, // 封面背景亮度（0.3~1.5）
       // 歌词共享状态（不持久化）：由 MusicPlayer 更新，Lyrics 组件订阅显示
       musicNow: {
         title: "", // 当前歌曲名
@@ -66,6 +68,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode", "lyricsEnabled"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness"],
   },
 });
