@@ -38,6 +38,8 @@
           v-show="!store.backgroundShow && !store.backgroundPreviewMode && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
         />
       </Transition>
+      <!-- 音乐播放器 -->
+      <MusicPlayer v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
     </main>
   </Transition>
 </template>
@@ -57,6 +59,7 @@ import Footer from "@/components/Footer.vue";
 import Box from "@/views/Box/index.vue";
 import MoreSet from "@/views/MoreSet/index.vue";
 import FestivalLantern from "@/components/FestivalLantern.vue";
+import MusicPlayer from "@/components/MusicPlayer.vue";
 import config from "@/../package.json";
 
 const store = mainStore();
