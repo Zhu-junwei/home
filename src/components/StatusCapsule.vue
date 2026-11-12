@@ -84,13 +84,17 @@ const statusColor = computed(() => {
   return data.value.status === "alive" ? "#67c23a" : "#f56c6c";
 });
 
-// 存活时：静态计算距上次签到的剩余时间（不做实时倒计时）
+// 存活时：剩余时间占比，随上次签到后时间流逝从 100% 递减
+// 用「当前时间」作为响应式依赖，每分钟更新一次（不做秒级实时跳动）
+const now = ref(Date.now());
+let timer = null;
+
 const countdown = computed(() => {
   if (!data.value || data.value.status !== "alive") return { days: 0, hours: 0, minutes: 0, total: 0 };
   const lastCheckin = new Date(data.value.last_checkin).getTime();
   const maxMs = (data.value.max_days || 7) * 24 * 60 * 60 * 1000;
   const threshold = lastCheckin + maxMs;
-  let remaining = threshold - Date.now();
+  let remaining = threshold - now.value;
   if (remaining <= 0) return { days: 0, hours: 0, minutes: 0, total: 0 };
   const total = remaining;
   const days = Math.floor(remaining / (24 * 60 * 60 * 1000));
@@ -112,7 +116,7 @@ const countdownProgress = computed(() => {
   if (!data.value || data.value.status !== "alive") return 100;
   const maxMs = (data.value.max_days || 7) * 24 * 60 * 60 * 1000;
   const remaining = countdown.value.total;
-  // 百分比取整，不显示小数
+  // 剩余时间占比，百分比取整，不显示小数
   return Math.max(0, Math.min(100, Math.round((remaining / maxMs) * 100)));
 });
 
@@ -142,6 +146,17 @@ const formatDateTime = (iso) => {
     return iso;
   }
 };
+
+onMounted(() => {
+  // 每分钟刷新一次当前时间，让百分比/剩余时间平滑递减，不做秒级跳动
+  timer = setInterval(() => {
+    now.value = Date.now();
+  }, 60 * 1000);
+});
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer);
+});
 </script>
 
 <style lang="scss" scoped>
