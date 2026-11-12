@@ -124,6 +124,9 @@ const visibleLines = computed(() => {
   .lyrics {
     max-width: 86vw;
     bottom: 8px;
+    // 歌词挂载在 body 顶层（z-index 45），会盖住底部菜单/功能卡片切换按钮。
+    // 移动端让歌词点击穿透，避免挡住下方按钮的点击（歌词仍正常显示）。
+    pointer-events: none;
   }
 }
 </style>
