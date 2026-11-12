@@ -30,6 +30,7 @@
         v-if="store.boxContentType === 'calendar'"
         :initial-year="store.calendarFocusYear"
       />
+      <StatusCapsule v-else-if="store.boxContentType === 'status'" />
       <template v-else>
         <TimeCapsule />
         <MoreContent v-if="!isMobileCapsuleMode" />
@@ -44,6 +45,7 @@ import SettingTwo from "@icon-park/vue-next/es/icons/SettingTwo";
 import { mainStore } from "@/store";
 import TimeCapsule from "@/components/TimeCapsule.vue";
 import MoreContent from "@/components/MoreContent.vue";
+import StatusCapsule from "@/components/StatusCapsule.vue";
 const YearCalendar = defineAsyncComponent(() => import("@/components/YearCalendar.vue"));
 
 const store = mainStore();

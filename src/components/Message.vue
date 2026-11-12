@@ -2,7 +2,7 @@
   <!-- 基本信息 -->
   <div class="message">
     <!-- Logo -->
-    <div class="logo">
+    <div class="logo" @click="handleLogoClick">
       <img class="logo-img" :src="siteLogo" alt="logo" />
       <div :class="{ name: true, 'text-hidden': true, long: siteName.length >= 6 }">
         <span class="bg">{{ siteName }}</span>
@@ -57,6 +57,35 @@ const changeBox = () => {
     store.boxContentType = "capsule";
   }
   store.boxOpenState = !store.boxOpenState;
+};
+
+// 点击 Logo：切换生命状态的显示/隐藏
+const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json";
+const handleLogoClick = async () => {
+  // 当前正显示生命状态时，点击则关闭盒子
+  if (store.boxOpenState && store.boxContentType === "status") {
+    store.boxOpenState = false;
+    return;
+  }
+  // 若盒子已打开但不是生命状态（如时光胶囊），先切换到生命状态
+  if (store.boxOpenState && store.boxContentType !== "status") {
+    store.boxContentType = "status";
+    return;
+  }
+
+  // 盒子未打开：获取生命状态 JSON 并展示
+  try {
+    const res = await fetch(STATUS_URL, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || typeof data !== "object" || Object.keys(data).length === 0) return;
+
+    store.statusData = data;
+    store.boxContentType = "status";
+    store.boxOpenState = true;
+  } catch {
+    // 获取失败时静默不展示
+  }
 };
 
 </script>

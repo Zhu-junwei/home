@@ -12,12 +12,6 @@
   },
   {
     "icon": "CloudDownloadAlt",
-    "customIcon": "https://res.oplist.org/logo/logo.svg",
-    "name": "云盘",
-    "link": "https://openlist.900198.xyz/"
-  },
-  {
-    "icon": "CloudDownloadAlt",
     "customIcon": "/images/icon/2fa.svg",
     "name": "2FA",
     "link": "https://2fa.900198.xyz/"
@@ -37,18 +31,6 @@
     "icon": "bw",
     "name": "必应图片",
     "link": "https://bw.900198.xyz/"
-  },
-  {
-    "icon": "Link",
-    "customIcon": "/images/icon/sublink.ico",
-    "name": "订阅转换",
-    "link": "https://sublink.900198.xyz/"
-  },
-  {
-    "icon": "Link",
-    "customIcon": "/images/icon/edgetunnel.svg",
-    "name": "CF订阅",
-    "link": "https://edgetunnel.biso.cc.cd/admin"
   },
   {
     "icon": "Pen",

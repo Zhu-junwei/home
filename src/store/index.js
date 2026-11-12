@@ -16,6 +16,9 @@ export const mainStore = defineStore("main", {
       backgroundPreviewMode: false, // 背景预览模式
       wallpaperFixed: false, // 固定当前壁纸
       boxOpenState: false, // 盒子开启状态
+      boxContentType: "capsule", // 盒子内容类型
+      calendarFocusYear: null, // 日历聚焦年份
+      statusData: null, // 生命状态数据
       mobileOpenState: false, // 移动端开启状态
       mobileFuncState: false, // 移动端功能区开启状态
       setOpenState: false, // 设置页面开启状态
