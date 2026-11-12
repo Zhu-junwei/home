@@ -1,12 +1,19 @@
 <template>
-  <div class="music-player">
+  <div
+    v-if="musicEnabled"
+    ref="rootEl"
+    class="music-player"
+    :style="{ transform: `translate(${pos.x}px, ${pos.y}px)` }"
+  >
     <!-- 悬浮播放按钮 -->
     <Transition name="fade">
       <div
         v-show="!panelOpen"
         class="player-fab"
         :class="{ playing: isPlaying }"
-        @click="panelOpen = true"
+        @mousedown.prevent="onDragStart"
+        @touchstart.prevent="onDragStart"
+        @click="onFabClick"
         :title="isPlaying ? '正在播放：' + current.name : '播放音乐'"
       >
         <component :is="isPlaying ? MusicRhythm : Music" size="22" />
@@ -16,7 +23,7 @@
     <!-- 迷你播放面板 -->
     <Transition name="panel">
       <div v-show="panelOpen" class="player-panel">
-        <div class="panel-head">
+        <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart.prevent="onPanelDragStart">
           <div class="disc" :class="{ spinning: isPlaying }">
             <component :is="MusicCd" size="26" />
           </div>
@@ -64,8 +71,13 @@
               @input="onVolume"
             />
           </div>
-          <div class="playlist-toggle" @click="listOpen = !listOpen" title="播放列表">
-            <component :is="MusicList" size="16" />
+          <div class="panel-foot-right">
+            <div class="mode-toggle" @click="cycleMode" :title="currentMode.label">
+              <component :is="currentMode.icon" size="16" />
+            </div>
+            <div class="playlist-toggle" @click="listOpen = !listOpen" title="播放列表">
+              <component :is="MusicList" size="16" />
+            </div>
           </div>
         </div>
 
@@ -103,6 +115,11 @@ import PlayOnce from "@icon-park/vue-next/es/icons/PlayOnce";
 import Down from "@icon-park/vue-next/es/icons/Down";
 import SoundOne from "@icon-park/vue-next/es/icons/SoundOne";
 import VolumeMute from "@icon-park/vue-next/es/icons/VolumeMute";
+import Order from "@icon-park/vue-next/es/icons/Order";
+import LoopOnce from "@icon-park/vue-next/es/icons/LoopOnce";
+import Shuffle from "@icon-park/vue-next/es/icons/Shuffle";
+import { mainStore } from "@/store";
+import { storeToRefs } from "pinia";
 
 // 播放列表：音频文件放在 public/music/ 目录
 const playlist = [
@@ -112,6 +129,40 @@ const playlist = [
   { name: "远山少年", artist: "本地音乐", src: "/music/远山少年.mp3" },
 ];
 
+// 播放模式：order 列表循环 / single 单曲循环 / random 随机
+const MODES = [
+  { key: "order", label: "列表循环", icon: Order },
+  { key: "single", label: "单曲循环", icon: LoopOnce },
+  { key: "random", label: "随机播放", icon: Shuffle },
+];
+const store = mainStore();
+const { musicMode, musicAutoPlay, musicEnabled } = storeToRefs(store);
+const modeIndex = computed(() => {
+  const i = MODES.findIndex((m) => m.key === musicMode.value);
+  return i >= 0 ? i : 0;
+});
+const currentMode = computed(() => MODES[modeIndex.value]);
+
+// 切换播放模式（循环切换）
+const cycleMode = () => {
+  const nextMode = MODES[(modeIndex.value + 1) % MODES.length];
+  musicMode.value = nextMode.key;
+};
+
+// 计算"下一首"索引：根据当前播放模式
+const getNextIndex = (current = currentIndex.value) => {
+  if (musicMode.value === "single") return current; // 单曲循环
+  if (musicMode.value === "random") {
+    if (playlist.length <= 1) return 0;
+    let idx = current;
+    while (idx === current) {
+      idx = Math.floor(Math.random() * playlist.length);
+    }
+    return idx;
+  }
+  return (current + 1) % playlist.length; // 列表循环
+};
+
 const panelOpen = ref(false);
 const listOpen = ref(false);
 const isPlaying = ref(false);
@@ -120,6 +171,125 @@ const currentTime = ref(0);
 const duration = ref(0);
 const volume = ref(0.7);
 const lastVolume = ref(0.7);
+
+// 位置与拖拽：默认放在左侧中间靠窗
+const POS_KEY = "music-player-pos";
+const getDefaultPos = () => {
+  if (typeof window === "undefined") return { x: 16, y: 0 };
+  // 左侧中间：x 贴左 16px，y 为视口高度一半（按钮垂直居中）
+  return { x: 16, y: window.innerHeight / 2 - 22 };
+};
+const loadPos = () => {
+  try {
+    const raw = localStorage.getItem(POS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p.x === "number" && typeof p.y === "number") return p;
+    }
+  } catch {}
+  return getDefaultPos();
+};
+const pos = reactive(loadPos());
+const rootEl = ref(null);
+const savePos = () => {
+  try {
+    localStorage.setItem(POS_KEY, JSON.stringify({ x: pos.x, y: pos.y }));
+  } catch {}
+};
+
+// 拖拽状态
+let dragging = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let startPosX = 0;
+let startPosY = 0;
+let moved = false;
+let rafId = 0;
+let lastDx = 0;
+let lastDy = 0;
+
+const clampPos = () => {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // 面板展开时宽度更大，按面板宽度限制；否则按按钮尺寸
+  const w = panelOpen.value ? 300 : 44;
+  const h = panelOpen.value ? 200 : 44;
+  pos.x = Math.min(Math.max(pos.x, 8), vw - w - 8);
+  pos.y = Math.min(Math.max(pos.y, 8), vh - h - 8);
+};
+
+// 直接把 transform 写到 DOM，绕过 Vue 响应式，保证拖动跟手
+const applyTransform = (x, y) => {
+  if (rootEl.value) {
+    rootEl.value.style.transform = `translate(${x}px, ${y}px)`;
+  }
+};
+
+// 提取指针坐标（兼容 mouse / touch）
+const getPoint = (e) => {
+  if (e.touches && e.touches.length) {
+    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  if (e.changedTouches && e.changedTouches.length) {
+    return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+  }
+  return { x: e.clientX, y: e.clientY };
+};
+
+const onDragStart = (e) => {
+  if (e.button !== undefined && e.button !== 0) return;
+  dragging = true;
+  moved = false;
+  const p = getPoint(e);
+  dragStartX = p.x;
+  dragStartY = p.y;
+  startPosX = pos.x;
+  startPosY = pos.y;
+};
+
+const onDragMove = (e) => {
+  if (!dragging) return;
+  const p = getPoint(e);
+  lastDx = p.x - dragStartX;
+  lastDy = p.y - dragStartY;
+  if (Math.abs(lastDx) > 4 || Math.abs(lastDy) > 4) moved = true;
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = 0;
+    applyTransform(startPosX + lastDx, startPosY + lastDy);
+  });
+};
+
+const onDragEnd = () => {
+  if (!dragging) return;
+  dragging = false;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  // 计算最终位置写回响应式状态并夹紧
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = panelOpen.value ? 300 : 44;
+  const h = panelOpen.value ? 200 : 44;
+  const x = Math.min(Math.max(startPosX + lastDx, 8), vw - w - 8);
+  const y = Math.min(Math.max(startPosY + lastDy, 8), vh - h - 8);
+  pos.x = x;
+  pos.y = y;
+  applyTransform(x, y);
+  savePos();
+};
+
+// 面板头部拖拽（面板展开时拖动面板）
+const onPanelDragStart = (e) => {
+  if (e.target.closest(".panel-close")) return;
+  onDragStart(e);
+};
+
+const onFabClick = () => {
+  if (moved) return; // 拖拽结束后不触发点击
+  panelOpen.value = true;
+};
 
 const audio = new Audio();
 audio.preload = "metadata";
@@ -169,7 +339,7 @@ const togglePlay = () => {
 };
 
 const next = () => {
-  const nextIndex = (currentIndex.value + 1) % playlist.length;
+  const nextIndex = getNextIndex();
   load(nextIndex);
   isPlaying.value = true;
 };
@@ -228,21 +398,46 @@ audio.addEventListener("pause", () => {
 // 初始化音量
 audio.volume = volume.value;
 
+// 自动播放：开启后尝试在首次可交互时播放（浏览器可能拦截，需静默失败）
+onMounted(() => {
+  if (musicAutoPlay.value && !audio.src) {
+    load(0);
+    isPlaying.value = true;
+  }
+});
+
+// 组件开关关闭时停止播放
+watch(musicEnabled, (val) => {
+  if (!val) {
+    audio.pause();
+    isPlaying.value = false;
+  }
+});
+
 onBeforeUnmount(() => {
+  window.removeEventListener("mousemove", onDragMove);
+  window.removeEventListener("mouseup", onDragEnd);
+  window.removeEventListener("touchmove", onDragMove);
+  window.removeEventListener("touchend", onDragEnd);
   audio.pause();
   audio.src = "";
 });
+
+window.addEventListener("mousemove", onDragMove);
+window.addEventListener("mouseup", onDragEnd);
+window.addEventListener("touchmove", onDragMove, { passive: false });
+window.addEventListener("touchend", onDragEnd);
 </script>
 
 <style lang="scss" scoped>
 .music-player {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  left: 0;
+  top: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 10px;
 }
 
@@ -257,18 +452,19 @@ onBeforeUnmount(() => {
   background: rgb(0 0 0 / 30%);
   backdrop-filter: blur(10px);
   color: rgb(255 255 255 / 85%);
-  cursor: pointer;
+  cursor: grab;
   box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
-  transition: transform 0.25s, background 0.25s;
+  transition: background 0.25s, box-shadow 0.25s;
+  touch-action: none;
+  user-select: none;
+  &:active {
+    cursor: grabbing;
+  }
   .i-icon {
     display: flex;
   }
   &:hover {
-    transform: scale(1.08);
     background: rgb(0 0 0 / 45%);
-  }
-  &:active {
-    transform: scale(0.94);
   }
   &.playing {
     color: #ffd666;
@@ -292,6 +488,12 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  &:active {
+    cursor: grabbing;
+  }
 }
 
 .disc {
@@ -463,6 +665,21 @@ onBeforeUnmount(() => {
   }
 }
 
+.panel-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mode-toggle {
+  cursor: pointer;
+  display: flex;
+  color: #ffd666;
+  &:hover {
+    color: #fff;
+  }
+}
+
 .playlist-toggle {
   cursor: pointer;
   display: flex;
@@ -575,10 +792,6 @@ onBeforeUnmount(() => {
 
 /* 移动端适配 */
 @media (max-width: 480px) {
-  .music-player {
-    right: 10px;
-    bottom: 10px;
-  }
   .player-panel {
     width: 260px;
   }

@@ -22,6 +22,26 @@
           />
         </div>
       </ElCollapseItem>
+      <ElCollapseItem title="音乐设置" name="3">
+        <div class="item">
+          <span class="text">音乐组件</span>
+          <ElSwitch
+            v-model="musicEnabled"
+            inline-prompt
+            :active-icon="CheckSmall"
+            :inactive-icon="CloseSmall"
+          />
+        </div>
+        <div class="item">
+          <span class="text">自动播放</span>
+          <ElSwitch
+            v-model="musicAutoPlay"
+            inline-prompt
+            :active-icon="CheckSmall"
+            :inactive-icon="CloseSmall"
+          />
+        </div>
+      </ElCollapseItem>
     </ElCollapse>
   </div>
 </template>
@@ -41,7 +61,7 @@ import { mainStore } from "@/store";
 import { storeToRefs } from "pinia";
 
 const store = mainStore();
-const { coverType, siteStartShow } = storeToRefs(store);
+const { coverType, siteStartShow, musicEnabled, musicAutoPlay } = storeToRefs(store);
 const activeName = ref("1");
 </script>
 

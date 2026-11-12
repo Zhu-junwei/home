@@ -23,6 +23,9 @@ export const mainStore = defineStore("main", {
       mobileFuncState: false, // 移动端功能区开启状态
       setOpenState: false, // 设置页面开启状态
       footerBlur: false, // 底栏模糊
+      musicEnabled: true, // 音乐组件开关
+      musicAutoPlay: false, // 音乐自动播放
+      musicMode: "order", // 播放模式：order 列表循环 / single 单曲循环 / random 随机
       persistVersion: 0, // 本地配置版本号（用于迁移）
     };
   },
@@ -55,6 +58,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode"],
   },
 });
