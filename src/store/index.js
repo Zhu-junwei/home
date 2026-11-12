@@ -55,6 +55,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData"],
   },
 });

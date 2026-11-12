@@ -31,6 +31,7 @@ import { Icon } from "@vicons/utils";
 import QuoteLeft from "@vicons/fa/QuoteLeft";
 import QuoteRight from "@vicons/fa/QuoteRight";
 import { mainStore } from "@/store";
+import { registerDeathAnniversary, checkDays } from "@/utils/getTime.js";
 const store = mainStore();
 
 // 主页站点logo
@@ -83,6 +84,12 @@ const handleLogoClick = async () => {
     store.statusData = data;
     store.boxContentType = "status";
     store.boxOpenState = true;
+
+    // 若已故，注册死亡纪念日并立即检测是否触发默哀
+    if (data.status !== "alive" && data.death_date) {
+      registerDeathAnniversary(data.death_date, data.name);
+      checkDays();
+    }
   } catch {
     // 获取失败时静默不展示
   }

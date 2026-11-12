@@ -41,7 +41,7 @@
 </template>
 
 <script setup>
-import { checkDays } from "@/utils/getTime.js";
+import { checkDays, registerDeathAnniversary } from "@/utils/getTime.js";
 import HamburgerButton from "@icon-park/vue-next/es/icons/HamburgerButton";
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
 import { mainStore } from "@/store";
@@ -93,6 +93,10 @@ const getWidth = () => {
 // 加载完成事件
 const loadComplete = () => {
   nextTick(() => {
+    // 若本地缓存的生命状态为已故，注册死亡纪念日
+    if (store.statusData && store.statusData.status !== "alive" && store.statusData.death_date) {
+      registerDeathAnniversary(store.statusData.death_date, store.statusData.name);
+    }
     // 默哀模式
     checkDays();
   });

@@ -78,29 +78,84 @@ const anniversaries = {
   "12.13": "南京大屠杀死难者国家公祭日",
 };
 
+// 动态死亡纪念日（来自生命状态），格式：{ "M.D": { name, year } }
+const deathAnniversaries = {};
+
+// 注册死亡纪念日：根据死亡日期，往后每年的同月同日都是一个周年纪念日
+export const registerDeathAnniversary = (deathDate, name = "") => {
+  if (!deathDate) return;
+  const d = new Date(deathDate);
+  if (Number.isNaN(d.getTime())) return;
+  const key = `${d.getMonth() + 1}.${d.getDate()}`;
+  deathAnniversaries[key] = {
+    deathDate: d,
+    name,
+  };
+};
+
+// 计算已故几年（截至今天）
+const calcDeathYears = (deathDate) => {
+  const now = new Date();
+  const d = new Date(deathDate);
+  let years = now.getFullYear() - d.getFullYear();
+  // 未到当年忌日则减一
+  if (
+    now.getMonth() < d.getMonth() ||
+    (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())
+  ) {
+    years -= 1;
+  }
+  return years;
+};
+
+// 在页面注入灰色滤镜（默哀）
+export const applyMemorialGray = () => {
+  if (!document.getElementById("memorial-gray-style")) {
+    const gray = document.createElement("style");
+    gray.id = "memorial-gray-style";
+    gray.innerHTML = "html{filter: grayscale(100%)}";
+    document.head.appendChild(gray);
+  }
+};
+
 export const checkDays = () => {
   const myDate = new Date();
   const mon = myDate.getMonth() + 1;
   const date = myDate.getDate();
   const key = `${mon}.${date}`;
 
+  let message = "";
+  let shouldGray = false;
+
+  // 固定纪念日
   if (Object.prototype.hasOwnProperty.call(anniversaries, key)) {
-    const message = `今天是${anniversaries[key]}`;
-
-    if (!document.getElementById("memorial-gray-style")) {
-      const gray = document.createElement("style");
-      gray.id = "memorial-gray-style";
-      gray.innerHTML = "html{filter: grayscale(100%)}";
-      document.head.appendChild(gray);
-    }
-
-    ElMessage({
-      message,
-      duration: 14000,
-      icon: h(SpaCandle, { theme: "filled", fill: "#efefef" }),
-    });
+    message = `今天是${anniversaries[key]}`;
+    shouldGray = true;
   }
+
+  // 死亡周年纪念日
+  if (Object.prototype.hasOwnProperty.call(deathAnniversaries, key)) {
+    const { deathDate, name } = deathAnniversaries[key];
+    const years = calcDeathYears(deathDate);
+    const who = name ? `${name}逝世` : "逝世";
+    const yearText = years > 0 ? `${years}周年` : "忌日";
+    message = message
+      ? `${message}；${who}${yearText}`
+      : `今天是${who}${yearText}纪念日`;
+    shouldGray = true;
+  }
+
+  if (!shouldGray) return;
+
+  applyMemorialGray();
+
+  ElMessage({
+    message,
+    duration: 14000,
+    icon: h(SpaCandle, { theme: "filled", fill: "#efefef" }),
+  });
 };
+
 
 // 建站日期统计
 export const siteDateStatistics = (startDate) => {
