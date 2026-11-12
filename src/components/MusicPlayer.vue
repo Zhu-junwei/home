@@ -56,13 +56,13 @@
 
       <div class="panel-controls">
         <div class="ctrl-btn" @click="prev" title="上一首">
-          <component :is="DoubleLeft" size="18" />
+          <component :is="LeftC" size="22" />
         </div>
         <div class="ctrl-btn main" @click="togglePlay" :title="isPlaying ? '暂停' : '播放'">
           <component :is="isPlaying ? Pause : Play" size="26" />
         </div>
         <div class="ctrl-btn" @click="next" title="下一首">
-          <component :is="DoubleRight" size="18" />
+          <component :is="RightC" size="22" />
         </div>
       </div>
 
@@ -130,8 +130,8 @@ import MusicList from "@icon-park/vue-next/es/icons/MusicList";
 import MusicRhythm from "@icon-park/vue-next/es/icons/MusicRhythm";
 import Play from "@icon-park/vue-next/es/icons/Play";
 import Pause from "@icon-park/vue-next/es/icons/Pause";
-import DoubleLeft from "@icon-park/vue-next/es/icons/DoubleLeft";
-import DoubleRight from "@icon-park/vue-next/es/icons/DoubleRight";
+import LeftC from "@icon-park/vue-next/es/icons/LeftC";
+import RightC from "@icon-park/vue-next/es/icons/RightC";
 import Down from "@icon-park/vue-next/es/icons/Down";
 import Download from "@icon-park/vue-next/es/icons/Download";
 import SoundOne from "@icon-park/vue-next/es/icons/SoundOne";
@@ -206,6 +206,7 @@ const volume = ref(0.7);
 const lastVolume = ref(0.7);
 const coverUrl = ref(""); // 当前歌曲封面图 blob URL（无封面为空字符串）
 const COVER_BG_KEY = "music-player-cover-bg";
+const PLAY_STATE_KEY = "music-player-state"; // 播放状态持久化：{ name, time }
 // 是否用封面图作为面板背景（默认开启，除非用户手动关闭；持久化记忆）
 const coverBgEnabled = ref(
   typeof window === "undefined" || localStorage.getItem(COVER_BG_KEY) !== "0"
@@ -993,6 +994,8 @@ const load = (index) => {
   loadLyrics(song);
   // 加载封面
   loadCover(song);
+  // 记录当前播放的歌曲（用于刷新/下次打开恢复）
+  savePlayState(song.name, 0);
 };
 
 const playAt = (index) => {
@@ -1069,10 +1072,22 @@ const downloadSong = (index) => {
   document.body.removeChild(a);
 };
 
+// 保存播放状态：记录当前歌曲名与播放秒数，刷新/下次打开时恢复
+const savePlayState = (name, time) => {
+  try {
+    localStorage.setItem(PLAY_STATE_KEY, JSON.stringify({ name, time }));
+  } catch {
+    // localStorage 不可用时静默失败
+  }
+};
+
 // 音频事件
 audio.addEventListener("timeupdate", () => {
   currentTime.value = audio.currentTime;
   syncLyric();
+  // 每 2 秒节流保存一次播放进度（时间戳取整，避免频繁写 localStorage）
+  const t = Math.floor(audio.currentTime);
+  if (t % 2 === 0) savePlayState(current.value.name, audio.currentTime);
 });
 audio.addEventListener("loadedmetadata", () => {
   duration.value = audio.duration;
@@ -1092,11 +1107,49 @@ audio.volume = volume.value;
 
 // 自动播放：开启后尝试在首次可交互时播放（浏览器可能拦截，需静默失败）
 onMounted(async () => {
-  if (!musicAutoPlay.value) return;
   await playlistReady;
+
+  // 恢复上次播放位置：加载上次歌曲并跳到对应时间，但不自动播放（保持暂停）
   if (playlist.value.length > 0 && !audio.src) {
-    load(0);
-    isPlaying.value = true;
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(PLAY_STATE_KEY);
+      if (raw) {
+        const { name, time } = JSON.parse(raw);
+        const idx = playlist.value.findIndex((s) => s.name === name);
+        if (idx >= 0) {
+          currentIndex.value = idx;
+          const song = playlist.value[idx];
+          audio.src = song.src;
+          const target = Number(time) || 0;
+          const jump = () => {
+            if (Number.isFinite(audio.duration) && audio.duration > 0) {
+              audio.currentTime = Math.min(target, audio.duration - 1);
+            } else {
+              // 时长未就绪时稍后重试
+              audio.addEventListener("loadedmetadata", jump, { once: true });
+            }
+          };
+          jump();
+          loadLyrics(song);
+          loadCover(song);
+          restored = true;
+        }
+      }
+    } catch {
+      // 状态损坏时忽略
+    }
+
+    // 开启自动播放时，恢复后继续播放；否则停留在暂停状态
+    if (musicAutoPlay.value) {
+      audio.play().catch(() => {});
+      isPlaying.value = true;
+    }
+    // 未恢复任何歌曲且开启自动播放时，从第一首开始
+    if (!restored && musicAutoPlay.value) {
+      load(0);
+      isPlaying.value = true;
+    }
   }
 });
 
@@ -1113,6 +1166,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("mouseup", onDragEnd);
   window.removeEventListener("touchmove", onDragMove);
   window.removeEventListener("touchend", onDragEnd);
+  // 卸载前保存一次最终播放位置，保证刷新/关闭时进度准确
+  if (audio.src) savePlayState(current.value.name, audio.currentTime);
   audio.pause();
   audio.src = "";
 });
@@ -1430,6 +1485,24 @@ window.addEventListener("touchend", onDragEnd);
   overflow-y: auto;
   border-top: 1px solid rgb(255 255 255 / 10%);
   padding-top: 6px;
+
+  // 自定义半透明滚动条，不影响下方封面背景
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 25%) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 25%);
+    border-radius: 3px;
+    &:hover {
+      background: rgb(255 255 255 / 40%);
+    }
+  }
 }
 
 .playlist-item {
