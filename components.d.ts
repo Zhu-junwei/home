@@ -9,6 +9,7 @@ declare module '@vue/runtime-core' {
   export interface GlobalComponents {
     Background: typeof import('./src/components/Background.vue')['default']
     BackgroundActionButtons: typeof import('./src/components/BackgroundActionButtons.vue')['default']
+    FestivalLantern: typeof import('./src/components/FestivalLantern.vue')['default']
     Footer: typeof import('./src/components/Footer.vue')['default']
     Hitokoto: typeof import('./src/components/Hitokoto.vue')['default']
     Links: typeof import('./src/components/Links.vue')['default']

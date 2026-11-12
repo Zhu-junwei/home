@@ -3,6 +3,8 @@
   <Loading />
   <!-- 壁纸 -->
   <Background @loadComplete="loadComplete" />
+  <!-- 节日红灯笼 -->
+  <FestivalLantern :active="festival.active" :left="festival.left" :right="festival.right" />
   <!-- 主界面 -->
   <Transition name="fade" mode="out-in">
     <main id="main" v-show="store.imgLoadStatus">
@@ -41,7 +43,7 @@
 </template>
 
 <script setup>
-import { checkDays, registerDeathAnniversary } from "@/utils/getTime.js";
+import { checkDays, registerDeathAnniversary, getFestivalLantern } from "@/utils/getTime.js";
 import HamburgerButton from "@icon-park/vue-next/es/icons/HamburgerButton";
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
 import { mainStore } from "@/store";
@@ -54,9 +56,12 @@ import Background from "@/components/Background.vue";
 import Footer from "@/components/Footer.vue";
 import Box from "@/views/Box/index.vue";
 import MoreSet from "@/views/MoreSet/index.vue";
+import FestivalLantern from "@/components/FestivalLantern.vue";
 import config from "@/../package.json";
 
 const store = mainStore();
+// 节日红灯笼
+const festival = getFestivalLantern();
 const isCalendarMode = computed(() => store.boxOpenState && store.boxContentType === "calendar");
 const isMobileViewport = computed(() => {
   const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 9999;

@@ -2,6 +2,7 @@ import { h } from "vue";
 import SpaCandle from "@icon-park/vue-next/es/icons/SpaCandle";
 import { ElMessage } from "element-plus/es/components/message/index";
 import dayjs from "dayjs";
+import solarlunar from "solarlunar";
 
 // 时钟
 export const getCurrentTime = () => {
@@ -156,6 +157,42 @@ export const checkDays = () => {
   });
 };
 
+
+// 节日红灯笼：返回当前是否处于挂灯笼的节日，以及左右灯笼文字
+// 春节（正月初一）、国庆（10.1）、元旦（1.1）、中秋（八月十五）
+export const getFestivalLantern = () => {
+  const now = new Date();
+  const mon = now.getMonth() + 1;
+  const date = now.getDate();
+  const key = `${mon}.${date}`;
+
+  // 固定阳历节日
+  const solarFestivals = {
+    "1.1": { left: "元", right: "旦" },
+    "10.1": { left: "国", right: "庆" },
+  };
+
+  if (Object.prototype.hasOwnProperty.call(solarFestivals, key)) {
+    return { active: true, ...solarFestivals[key] };
+  }
+
+  // 农历节日（春节、中秋）
+  try {
+    const lunar = solarlunar.solar2lunar(now.getFullYear(), mon, date);
+    // 正月初一 = 春节
+    if (lunar && lunar.lMonth === 1 && lunar.lDay === 1) {
+      return { active: true, left: "春", right: "节" };
+    }
+    // 八月十五 = 中秋
+    if (lunar && lunar.lMonth === 8 && lunar.lDay === 15) {
+      return { active: true, left: "中", right: "秋" };
+    }
+  } catch {
+    // 农历计算失败时忽略，不影响其它逻辑
+  }
+
+  return { active: false, left: "", right: "" };
+};
 
 // 建站日期统计
 export const siteDateStatistics = (startDate) => {
