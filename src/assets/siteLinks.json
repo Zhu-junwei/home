@@ -17,12 +17,6 @@
     "link": "https://2fa.900198.xyz/"
   },
   {
-    "icon": "Key",
-    "customIcon": "/images/icon/jetbrains.ico",
-    "name": "JetBrains激活",
-    "link": "https://ckey.run/"
-  },
-  {
     "icon": "Database",
     "name": "drawdb",
     "link": "https://drawdb.900198.xyz/"
@@ -36,5 +30,11 @@
     "icon": "Pen",
     "name": "白板",
     "link": "https://excalidraw.900198.xyz/"
+  },
+  {
+    "icon": "Key",
+    "customIcon": "/images/icon/jetbrains.ico",
+    "name": "JetBrains激活",
+    "link": "https://ckey.run/"
   }
 ]
