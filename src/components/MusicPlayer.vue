@@ -1,107 +1,126 @@
 <template>
-  <div
-    v-if="musicEnabled"
-    ref="rootEl"
-    class="music-player"
-    :style="{ transform: `translate(${pos.x}px, ${pos.y}px)` }"
-  >
+  <!-- 用 Teleport 挂到 body，脱离 #main 的 transform 层叠上下文，避免被右下角按钮区遮挡 -->
+  <Teleport to="body">
     <!-- 悬浮播放按钮 -->
-    <Transition name="fade">
+    <div
+      v-if="musicEnabled"
+      ref="fabEl"
+      class="player-fab"
+      :class="{ playing: isPlaying }"
+      :style="{ left: pos.x + 'px', top: pos.y + 'px' }"
+      @mousedown.prevent="onDragStart"
+      @touchstart="onDragStart"
+      @click="onFabClick"
+      :title="isPlaying ? '正在播放：' + current.name : '播放音乐'"
+    >
+      <component :is="isPlaying ? MusicRhythm : Music" size="22" />
+    </div>
+
+    <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
+    <div v-if="musicEnabled" v-show="panelOpen" class="player-panel" :style="panelStyle">
+      <!-- 封面背景层：点击封面后启用，虚化铺满整个面板 -->
       <div
-        v-show="!panelOpen"
-        class="player-fab"
-        :class="{ playing: isPlaying }"
-        @mousedown.prevent="onDragStart"
-        @touchstart.prevent="onDragStart"
-        @click="onFabClick"
-        :title="isPlaying ? '正在播放：' + current.name : '播放音乐'"
-      >
-        <component :is="isPlaying ? MusicRhythm : Music" size="22" />
+        v-if="coverBgEnabled && coverUrl"
+        class="panel-cover-bg"
+        :style="{ backgroundImage: `url(${coverUrl})` }"
+      ></div>
+      <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart="onPanelDragStart">
+        <div
+          class="disc"
+          :class="{ spinning: isPlaying }"
+          :title="coverBgEnabled ? '点击取消封面背景' : '点击设为面板背景'"
+          @click.stop="toggleCoverBg"
+        >
+          <img v-if="coverUrl" class="disc-cover" :src="coverUrl" alt="" />
+          <component v-else :is="MusicCd" size="26" />
+        </div>
+        <div class="track-info">
+          <div class="track-name" :title="current.name">{{ current.name }}</div>
+          <div class="track-desc">{{ current.artist || "本地音乐" }} · {{ playlist.length }} 首</div>
+        </div>
+        <div class="panel-close" @click="panelOpen = false" title="收起">
+          <component :is="Down" size="16" />
+        </div>
       </div>
-    </Transition>
 
-    <!-- 迷你播放面板 -->
-    <Transition name="panel">
-      <div v-show="panelOpen" class="player-panel">
-        <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart.prevent="onPanelDragStart">
-          <div class="disc" :class="{ spinning: isPlaying }">
-            <component :is="MusicCd" size="26" />
-          </div>
-          <div class="track-info">
-            <div class="track-name" :title="current.name">{{ current.name }}</div>
-            <div class="track-desc">{{ current.artist || "本地音乐" }} · {{ playlist.length }} 首</div>
-          </div>
-          <div class="panel-close" @click="panelOpen = false" title="收起">
-            <component :is="Down" size="16" />
-          </div>
+      <div class="panel-progress">
+        <div class="progress-bar" @click="seek">
+          <div class="progress-fill" :style="{ width: progress + '%' }"></div>
+          <div class="progress-thumb" :style="{ left: progress + '%' }"></div>
         </div>
-
-        <div class="panel-progress">
-          <div class="progress-bar" @click="seek">
-            <div class="progress-fill" :style="{ width: progress + '%' }"></div>
-            <div class="progress-thumb" :style="{ left: progress + '%' }"></div>
-          </div>
-          <div class="time-row">
-            <span class="time">{{ formatTime(currentTime) }}</span>
-            <span class="time">{{ formatTime(duration) }}</span>
-          </div>
+        <div class="time-row">
+          <span class="time">{{ formatTime(currentTime) }}</span>
+          <span class="time">{{ formatTime(duration) }}</span>
         </div>
-
-        <div class="panel-controls">
-          <div class="ctrl-btn" @click="prev" title="上一首">
-            <component :is="PlayOnce" size="18" class="flip" />
-          </div>
-          <div class="ctrl-btn main" @click="togglePlay" :title="isPlaying ? '暂停' : '播放'">
-            <component :is="isPlaying ? Pause : Play" size="26" />
-          </div>
-          <div class="ctrl-btn" @click="next" title="下一首">
-            <component :is="PlayOnce" size="18" />
-          </div>
-        </div>
-
-        <div class="panel-foot">
-          <div class="volume" title="音量">
-            <component :is="volumeIcon" size="16" @click="toggleMute" />
-            <input
-              class="volume-slider"
-              type="range"
-              min="0"
-              max="100"
-              :value="volume * 100"
-              @input="onVolume"
-            />
-          </div>
-          <div class="panel-foot-right">
-            <div class="mode-toggle" @click="cycleMode" :title="currentMode.label">
-              <component :is="currentMode.icon" size="16" />
-            </div>
-            <div class="playlist-toggle" @click="listOpen = !listOpen" title="播放列表">
-              <component :is="MusicList" size="16" />
-            </div>
-          </div>
-        </div>
-
-        <!-- 播放列表 -->
-        <Transition name="list">
-          <div v-show="listOpen" class="playlist">
-            <div
-              v-for="(song, i) in playlist"
-              :key="song.src"
-              class="playlist-item"
-              :class="{ active: i === currentIndex }"
-              @click="playAt(i)"
-            >
-              <span class="item-idx">{{ i + 1 }}</span>
-              <span class="item-name">{{ song.name }}</span>
-              <span v-if="i === currentIndex && isPlaying" class="item-eq">
-                <i></i><i></i><i></i>
-              </span>
-            </div>
-          </div>
-        </Transition>
       </div>
-    </Transition>
-  </div>
+
+      <div class="panel-controls">
+        <div class="ctrl-btn" @click="prev" title="上一首">
+          <component :is="DoubleLeft" size="18" />
+        </div>
+        <div class="ctrl-btn main" @click="togglePlay" :title="isPlaying ? '暂停' : '播放'">
+          <component :is="isPlaying ? Pause : Play" size="26" />
+        </div>
+        <div class="ctrl-btn" @click="next" title="下一首">
+          <component :is="DoubleRight" size="18" />
+        </div>
+      </div>
+
+      <div class="panel-foot">
+        <div class="volume" title="音量">
+          <component :is="volumeIcon" size="16" @click="toggleMute" />
+          <input
+            class="volume-slider"
+            type="range"
+            min="0"
+            max="100"
+            :value="volume * 100"
+            @input="onVolume"
+          />
+        </div>
+        <div class="panel-foot-right">
+          <div
+            class="lyric-toggle"
+            :class="{ active: lyricsEnabled }"
+            @click="lyricsEnabled = !lyricsEnabled"
+            :title="lyricsEnabled ? '关闭歌词' : '开启歌词'"
+          >
+            词
+          </div>
+          <div class="mode-toggle" @click="cycleMode" :title="currentMode.label">
+            <component :is="currentMode.icon" size="16" />
+          </div>
+          <div class="playlist-toggle" @click="listOpen = !listOpen" title="播放列表">
+            <component :is="MusicList" size="16" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 播放列表 -->
+      <div v-show="listOpen" class="playlist">
+        <div
+          v-for="(song, i) in playlist"
+          :key="song.src"
+          class="playlist-item"
+          :class="{ active: i === currentIndex }"
+          @click="playAt(i)"
+        >
+          <span class="item-idx">{{ i + 1 }}</span>
+          <span class="item-name">{{ song.name }}</span>
+          <span
+            class="item-download"
+            @click.stop="downloadSong(i)"
+            title="下载"
+          >
+            <component :is="Download" size="14" />
+          </span>
+          <span v-if="i === currentIndex && isPlaying" class="item-eq">
+            <i></i><i></i><i></i>
+          </span>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -111,8 +130,10 @@ import MusicList from "@icon-park/vue-next/es/icons/MusicList";
 import MusicRhythm from "@icon-park/vue-next/es/icons/MusicRhythm";
 import Play from "@icon-park/vue-next/es/icons/Play";
 import Pause from "@icon-park/vue-next/es/icons/Pause";
-import PlayOnce from "@icon-park/vue-next/es/icons/PlayOnce";
+import DoubleLeft from "@icon-park/vue-next/es/icons/DoubleLeft";
+import DoubleRight from "@icon-park/vue-next/es/icons/DoubleRight";
 import Down from "@icon-park/vue-next/es/icons/Down";
+import Download from "@icon-park/vue-next/es/icons/Download";
 import SoundOne from "@icon-park/vue-next/es/icons/SoundOne";
 import VolumeMute from "@icon-park/vue-next/es/icons/VolumeMute";
 import Order from "@icon-park/vue-next/es/icons/Order";
@@ -121,13 +142,25 @@ import Shuffle from "@icon-park/vue-next/es/icons/Shuffle";
 import { mainStore } from "@/store";
 import { storeToRefs } from "pinia";
 
-// 播放列表：音频文件放在 public/music/ 目录
-const playlist = [
-  { name: "坚强", artist: "本地音乐", src: "/music/坚强.mp3" },
-  { name: "痴心绝对", artist: "本地音乐", src: "/music/痴心绝对.mp3" },
-  { name: "约定", artist: "本地音乐", src: "/music/约定.mp3" },
-  { name: "远山少年", artist: "本地音乐", src: "/music/远山少年.mp3" },
-];
+// 播放列表：从 public/music-manifest.json 自动加载（由 vite 插件扫描 public/music 目录生成）
+// 往 public/music 里加歌曲后刷新即可自动识别，无需手动维护列表
+const playlist = ref([]);
+
+// 加载歌曲清单
+const loadPlaylist = async () => {
+  try {
+    const res = await fetch("/music-manifest.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("manifest not found");
+    const songs = await res.json();
+    if (Array.isArray(songs) && songs.length > 0) {
+      playlist.value = songs;
+    }
+  } catch {
+    // 清单缺失时留空（无歌曲可播）
+    playlist.value = [];
+  }
+};
+const playlistReady = loadPlaylist();
 
 // 播放模式：order 列表循环 / single 单曲循环 / random 随机
 const MODES = [
@@ -136,7 +169,7 @@ const MODES = [
   { key: "random", label: "随机播放", icon: Shuffle },
 ];
 const store = mainStore();
-const { musicMode, musicAutoPlay, musicEnabled } = storeToRefs(store);
+const { musicMode, musicAutoPlay, musicEnabled, lyricsEnabled } = storeToRefs(store);
 const modeIndex = computed(() => {
   const i = MODES.findIndex((m) => m.key === musicMode.value);
   return i >= 0 ? i : 0;
@@ -153,14 +186,14 @@ const cycleMode = () => {
 const getNextIndex = (current = currentIndex.value) => {
   if (musicMode.value === "single") return current; // 单曲循环
   if (musicMode.value === "random") {
-    if (playlist.length <= 1) return 0;
+    if (playlist.value.length <= 1) return 0;
     let idx = current;
     while (idx === current) {
-      idx = Math.floor(Math.random() * playlist.length);
+      idx = Math.floor(Math.random() * playlist.value.length);
     }
     return idx;
   }
-  return (current + 1) % playlist.length; // 列表循环
+  return (current + 1) % playlist.value.length; // 列表循环
 };
 
 const panelOpen = ref(false);
@@ -171,13 +204,651 @@ const currentTime = ref(0);
 const duration = ref(0);
 const volume = ref(0.7);
 const lastVolume = ref(0.7);
+const coverUrl = ref(""); // 当前歌曲封面图 blob URL（无封面为空字符串）
+const COVER_BG_KEY = "music-player-cover-bg";
+// 是否用封面图作为面板背景（默认开启，除非用户手动关闭；持久化记忆）
+const coverBgEnabled = ref(
+  typeof window === "undefined" || localStorage.getItem(COVER_BG_KEY) !== "0"
+);
 
-// 位置与拖拽：默认放在左侧中间靠窗
+// ===== 歌词解析与加载 =====
+// 解析 LRC 文本：返回 [{ time: 秒, text }]，按时间排序
+const parseLrc = (lrcText) => {
+  const lines = [];
+  const timeTag = /\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
+  const metaTag = /^\[(ti|ar|al|by|offset):(.*)\]$/i;
+  let offset = 0;
+  for (const raw of lrcText.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    // 元数据（offset 用于整体偏移，单位毫秒）
+    const meta = line.match(metaTag);
+    if (meta) {
+      if (meta[1].toLowerCase() === "offset") {
+        offset = parseInt(meta[2], 10) || 0;
+      }
+      continue;
+    }
+    // 提取所有时间标签
+    let match;
+    const times = [];
+    timeTag.lastIndex = 0;
+    while ((match = timeTag.exec(line)) !== null) {
+      const m = parseInt(match[1], 10);
+      const s = parseInt(match[2], 10);
+      const ms = match[3] ? parseInt(match[3].padEnd(3, "0"), 10) : 0;
+      times.push(m * 60 + s + ms / 1000);
+    }
+    if (times.length === 0) continue;
+    const text = line.replace(timeTag, "").trim();
+    if (!text) continue;
+    for (const t of times) {
+      lines.push({ time: t + offset / 1000, text });
+    }
+  }
+  lines.sort((a, b) => a.time - b.time);
+  return lines;
+};
+
+// 从音频文件内嵌标签中提取歌词
+// 支持 MP3（ID3v2 USLT/TXXX 帧）、FLAC（Vorbis Comment LYRICS 字段）、M4A/MP4（ilst ©lyr / ---- Lyrics 字段）
+const extractEmbeddedLyrics = async (url) => {
+  // 先读文件头判断格式
+  try {
+    const headRes = await fetch(url, { headers: { Range: "bytes=0-7" } });
+    if (!headRes.ok) return null;
+    const head = new Uint8Array(await headRes.arrayBuffer());
+    if (head.length < 4) return null;
+    // FLAC：魔数 "fLaC"
+    if (head[0] === 0x66 && head[1] === 0x4c && head[2] === 0x61 && head[3] === 0x43) {
+      return await extractFlacLyrics(url);
+    }
+    // MP3：ID3 头
+    if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+      return await extractMp3Lyrics(url);
+    }
+    // M4A/MP4：第 4-7 字节是 "ftyp"（前面 4 字节是 atom size）
+    if (head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70) {
+      return await extractM4aLyrics(url);
+    }
+  } catch {}
+  return null;
+};
+
+// FLAC：遍历元数据块，找到 VORBIS_COMMENT 中的 LYRICS 字段
+const extractFlacLyrics = async (url) => {
+  try {
+    let pos = 4; // 跳过 "fLaC"
+    let last = false;
+    // 最多遍历 32 个元数据块（安全上限）
+    for (let i = 0; i < 32 && !last; i++) {
+      // 读取 4 字节块头（1 字节 type+last 标志 + 3 字节长度）
+      const headerRes = await fetch(url, {
+        headers: { Range: `bytes=${pos}-${pos + 3}` },
+      });
+      if (!headerRes.ok) break;
+      const header = new Uint8Array(await headerRes.arrayBuffer());
+      if (header.length < 4) break;
+      last = (header[0] & 0x80) !== 0;
+      const type = header[0] & 0x7f;
+      const len = (header[1] << 16) | (header[2] << 8) | header[3];
+      const dataStart = pos + 4;
+      // 只关心 VORBIS_COMMENT（type 4）
+      if (type === 4) {
+        const dataRes = await fetch(url, {
+          headers: { Range: `bytes=${dataStart}-${dataStart + len - 1}` },
+        });
+        if (!dataRes.ok) break;
+        const block = new Uint8Array(await dataRes.arrayBuffer());
+        const lyrics = parseVorbisLyrics(block);
+        if (lyrics) return lyrics;
+      }
+      pos = dataStart + len;
+    }
+  } catch {}
+  return null;
+};
+
+// 解析 Vorbis Comment 块，提取 LYRICS 字段
+const parseVorbisLyrics = (block) => {
+  try {
+    let o = 0;
+    const readU32LE = () => {
+      const v = block[o] | (block[o + 1] << 8) | (block[o + 2] << 16) | (block[o + 3] << 24);
+      o += 4;
+      return v >>> 0;
+    };
+    if (block.length < 8) return null;
+    const vendorLen = readU32LE();
+    o += vendorLen; // 跳过 vendor
+    const count = readU32LE();
+    for (let i = 0; i < count; i++) {
+      const clen = readU32LE();
+      if (o + clen > block.length) break;
+      const comment = new TextDecoder("utf-8").decode(block.slice(o, o + clen));
+      o += clen;
+      const eq = comment.indexOf("=");
+      if (eq < 0) continue;
+      const key = comment.slice(0, eq);
+      if (key.toUpperCase() === "LYRICS") {
+        const text = comment.slice(eq + 1).trim();
+        if (text) return text;
+      }
+    }
+  } catch {}
+  return null;
+};
+
+// MP3：从 ID3v2 标签中提取 USLT 内嵌歌词帧
+// 分两阶段：先读标签头确定 USLT 帧位置（USLT 可能在封面图 APIC 大帧之后），再单独 fetch 该帧内容
+const extractMp3Lyrics = async (url) => {
+  try {
+    // 1. 读文件头，拿到 ID3 标签总大小
+    const headRes = await fetch(url, { headers: { Range: "bytes=0-262143" } });
+    if (!headRes.ok) return null;
+    const headBuf = new Uint8Array(await headRes.arrayBuffer());
+    if (headBuf.length < 10 || headBuf[0] !== 0x49 || headBuf[1] !== 0x44 || headBuf[2] !== 0x33) {
+      return null;
+    }
+    const flags = headBuf[5];
+    const size =
+      ((headBuf[6] & 0x7f) << 21) |
+      ((headBuf[7] & 0x7f) << 14) |
+      ((headBuf[8] & 0x7f) << 7) |
+      (headBuf[9] & 0x7f);
+    const tagEnd = 10 + size;
+
+    // 2. 遍历帧头，找到 USLT 帧（可能有大封面帧，需要按帧头大小跳读）
+    let pos = 10;
+    // 处理扩展头（ID3v2.3/v2.4 flag bit 6）
+    if (flags & 0x40) {
+      const extSize =
+        ((headBuf[pos] & 0x7f) << 21) |
+        ((headBuf[pos + 1] & 0x7f) << 14) |
+        ((headBuf[pos + 2] & 0x7f) << 7) |
+        (headBuf[pos + 3] & 0x7f);
+      pos += extSize; // 扩展头本身 + 大小字段
+    }
+    while (pos + 10 <= tagEnd) {
+      // 帧头需要 10 字节；若超出已读范围，再 fetch 帧头区域
+      let frameHead;
+      if (pos + 10 <= headBuf.length) {
+        frameHead = headBuf.slice(pos, pos + 10);
+      } else {
+        const fh = await fetch(url, { headers: { Range: `bytes=${pos}-${pos + 9}` } });
+        if (!fh.ok) break;
+        frameHead = new Uint8Array(await fh.arrayBuffer());
+        if (frameHead.length < 10) break;
+      }
+      const id = String.fromCharCode(frameHead[0], frameHead[1], frameHead[2], frameHead[3]);
+      if (id === "\0\0\0\0" || id.charCodeAt(0) === 0) break;
+      const frameSize =
+        (frameHead[4] << 24) |
+        (frameHead[5] << 16) |
+        (frameHead[6] << 8) |
+        frameHead[7];
+      if (frameSize <= 0 || pos + 10 + frameSize > tagEnd) break;
+
+      // USLT 帧（标准歌词）或 TXXX 帧（自定义帧，ffmpeg 转 FLAC→MP3 时歌词会放这里）
+      if (id === "USLT" || id === "TXXX") {
+        const bodyRes = await fetch(url, {
+          headers: { Range: `bytes=${pos + 10}-${pos + 10 + frameSize - 1}` },
+        });
+        if (!bodyRes.ok) return null;
+        const body = new Uint8Array(await bodyRes.arrayBuffer());
+        // 解析帧体：返回解码后的文本（可能为 null）
+        const text = decodeTextFrame(body, id);
+        if (text && isLyricsLike(text)) return text;
+      }
+      pos += 10 + frameSize;
+    }
+  } catch {}
+  return null;
+};
+
+// M4A/MP4：从 ilst 元数据中提取歌词（©lyr 字段，或 ---- 自定义 atom 中 name="Lyrics" 的 data）
+// MP4 atom 结构：moov -> udta -> meta(跳过4字节version/flags) -> ilst -> 歌词 atom
+// 由于 moov 位置可能在前或后（faststart/非faststart），直接读取整个文件（M4A 一般不大）
+const extractM4aLyrics = async (url) => {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+
+    // 解析单个 atom：读取 [start, end) 范围内的顶层 atom 列表
+    const readAtoms = (start, end) => {
+      const atoms = [];
+      let p = start;
+      while (p + 8 <= end) {
+        let size = (buf[p] << 24) | (buf[p + 1] << 16) | (buf[p + 2] << 8) | buf[p + 3];
+        let type = "";
+        for (let i = 0; i < 4; i++) type += String.fromCharCode(buf[p + 4 + i]);
+        let dataStart = p + 8;
+        if (size === 1) {
+          // 64 位大小（极少见，用高 32 位近似）
+          size = (buf[p + 8] << 24) | (buf[p + 9] << 16) | (buf[p + 10] << 8) | buf[p + 11];
+          dataStart = p + 16;
+        }
+        if (size < 8 || size > end - p) break;
+        atoms.push({ type, size, start: p, dataStart });
+        p += size;
+      }
+      return atoms;
+    };
+
+    // 1. 顶层找 moov
+    const top = readAtoms(0, buf.length);
+    const moov = top.find((a) => a.type === "moov");
+    if (!moov) return null;
+
+    // 2. moov 下找 udta
+    const udta = readAtoms(moov.dataStart, moov.start + moov.size).find((a) => a.type === "udta");
+    if (!udta) return null;
+
+    // 3. udta 下找 meta
+    const meta = readAtoms(udta.dataStart, udta.start + udta.size).find((a) => a.type === "meta");
+    if (!meta) return null;
+
+    // meta 的 dataStart 之后有 4 字节 version/flags，然后才是 ilst
+    const ilst = readAtoms(meta.dataStart + 4, meta.start + meta.size).find((a) => a.type === "ilst");
+    if (!ilst) return null;
+
+    // 4. 遍历 ilst 下所有 atom，找歌词
+    const items = readAtoms(ilst.dataStart, ilst.start + ilst.size);
+    for (const item of items) {
+      // 方式一：直接的 ©lyr atom（type 首字节 0xA9）
+      if (item.type.charCodeAt(0) === 0xa9 && item.type.slice(1) === "lyr") {
+        const text = parseM4aDataAtom(item, buf);
+        if (text && isLyricsLike(text)) return text;
+      }
+      // 方式二：---- 自定义 atom（mean=com.apple.iTunes, name=Lyrics）
+      if (item.type === "----") {
+        const subs = readAtoms(item.dataStart, item.start + item.size);
+        let name = "";
+        let dataText = null;
+        for (const s of subs) {
+          if (s.type === "name") {
+            // name 结构：4 字节 version/flags + UTF-8 文本
+            name = decodeM4aText(buf.slice(s.dataStart + 4, s.start + s.size));
+          } else if (s.type === "data") {
+            dataText = parseM4aDataAtom(s, buf);
+          }
+        }
+        if (name.toLowerCase() === "lyrics" && dataText && isLyricsLike(dataText)) {
+          return dataText;
+        }
+      }
+    }
+  } catch {}
+  return null;
+};
+
+// 解析 M4A 的 data atom：前 4 字节是 type/flags（0x1 表示 UTF-8 文本），之后是内容
+// 解析 M4A 的 data atom：前 4 字节是 type/flags（0x1 表示 UTF-8 文本），之后是内容
+const parseM4aDataAtom = (atom, buf) => {
+  const payload = atom.dataStart + 4;
+  const len = atom.start + atom.size - payload;
+  if (len <= 0) return null;
+  // 用 UTF-8 解码（歌词通常为 UTF-8）
+  return decodeM4aText(buf.slice(payload, payload + len));
+};
+
+// 解码 M4A 文本（UTF-8，去除末尾可能的填充）
+const decodeM4aText = (bytes) => {
+  if (!bytes) return "";
+  let text = new TextDecoder("utf-8").decode(bytes);
+  // 去除末尾的 \0 或空白
+  text = text.replace(/\0+$/g, "").trim();
+  return text;
+};
+
+// 判断文本是否像歌词（含 LRC 时间轴）
+const isLyricsLike = (text) => /\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]/.test(text);
+
+// 解码 ID3 文本帧（USLT / TXXX）：
+// USLT 结构：编码(1) + 语言(3) + 描述符(以\0结尾) + 文本
+// TXXX 结构：编码(1) + 描述符(以\0结尾) + 文本（无语言字段）
+const decodeTextFrame = (body, id) => {
+  try {
+    const enc = body[0];
+    let i = 1;
+    // USLT 多一个 3 字节语言字段
+    if (id === "USLT") i += 3;
+    // 跳过描述符（按编码，可能带 BOM）
+    if (enc === 0 || enc === 3) {
+      // Latin1 / UTF-8：单字节 \0 结尾
+      while (i < body.length && body[i] !== 0) i++;
+      i++; // 跳过 \0
+    } else {
+      // UTF-16：双字节 \0\0 结尾（先跳过可选 BOM）
+      if (body[i] === 0xff && body[i + 1] === 0xfe) i += 2;
+      else if (body[i] === 0xfe && body[i + 1] === 0xff) i += 2;
+      while (i + 1 < body.length && !(body[i] === 0 && body[i + 1] === 0)) i += 2;
+      i += 2;
+    }
+    const content = body.slice(i);
+    let text = "";
+    if (enc === 0) text = new TextDecoder("latin1").decode(content);
+    else if (enc === 1) text = decodeUtf16(content, "le");
+    else if (enc === 2) text = decodeUtf16(content, "be");
+    else text = new TextDecoder("utf-8").decode(content);
+    // 去除末尾的 \0 填充
+    text = text.replace(/\0+$/g, "").trim();
+    return text || null;
+  } catch {
+    return null;
+  }
+};
+
+// 解码 UTF-16，处理 BOM 和可能的字节序
+const decodeUtf16 = (bytes, byteOrder) => {
+  let data = bytes;
+  // 跳过 BOM
+  if (data.length >= 2 && data[0] === 0xff && data[1] === 0xfe) {
+    byteOrder = "le";
+    data = data.slice(2);
+  } else if (data.length >= 2 && data[0] === 0xfe && data[1] === 0xff) {
+    byteOrder = "be";
+    data = data.slice(2);
+  }
+  return new TextDecoder(byteOrder === "le" ? "utf-16le" : "utf-16be").decode(data);
+};
+
+// ===== 封面提取 =====
+// 从音频文件提取内嵌封面，返回 { mime, data: Uint8Array } 或 null
+const extractCover = async (url) => {
+  try {
+    const headRes = await fetch(url, { headers: { Range: "bytes=0-11" } });
+    if (!headRes.ok) return null;
+    const head = new Uint8Array(await headRes.arrayBuffer());
+    if (head.length < 4) return null;
+    if (head[0] === 0x66 && head[1] === 0x4c && head[2] === 0x61 && head[3] === 0x43) {
+      return await extractFlacCover(url);
+    }
+    if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+      return await extractMp3Cover(url);
+    }
+    // MP4/M4A 容器：文件头是 size(4字节) + "ftyp"，ftyp 在第 4~7 字节
+    if (head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70) {
+      return await extractM4aCover(url);
+    }
+  } catch {}
+  return null;
+};
+
+// MP3：从 ID3v2 的 APIC 帧提取封面
+const extractMp3Cover = async (url) => {
+  try {
+    const headRes = await fetch(url, { headers: { Range: "bytes=0-262143" } });
+    if (!headRes.ok) return null;
+    const headBuf = new Uint8Array(await headRes.arrayBuffer());
+    if (headBuf.length < 10 || headBuf[0] !== 0x49 || headBuf[1] !== 0x44 || headBuf[2] !== 0x33) {
+      return null;
+    }
+    const flags = headBuf[5];
+    const size =
+      ((headBuf[6] & 0x7f) << 21) |
+      ((headBuf[7] & 0x7f) << 14) |
+      ((headBuf[8] & 0x7f) << 7) |
+      (headBuf[9] & 0x7f);
+    const tagEnd = 10 + size;
+    let pos = 10;
+    if (flags & 0x40) {
+      const extSize =
+        ((headBuf[pos] & 0x7f) << 21) |
+        ((headBuf[pos + 1] & 0x7f) << 14) |
+        ((headBuf[pos + 2] & 0x7f) << 7) |
+        (headBuf[pos + 3] & 0x7f);
+      pos += extSize;
+    }
+    while (pos + 10 <= tagEnd) {
+      let frameHead;
+      if (pos + 10 <= headBuf.length) {
+        frameHead = headBuf.slice(pos, pos + 10);
+      } else {
+        const fh = await fetch(url, { headers: { Range: `bytes=${pos}-${pos + 9}` } });
+        if (!fh.ok) break;
+        frameHead = new Uint8Array(await fh.arrayBuffer());
+        if (frameHead.length < 10) break;
+      }
+      const id = String.fromCharCode(frameHead[0], frameHead[1], frameHead[2], frameHead[3]);
+      if (id === "\0\0\0\0" || id.charCodeAt(0) === 0) break;
+      const frameSize =
+        (frameHead[4] << 24) |
+        (frameHead[5] << 16) |
+        (frameHead[6] << 8) |
+        frameHead[7];
+      if (frameSize <= 0 || pos + 10 + frameSize > tagEnd) break;
+      if (id === "APIC") {
+        const bodyRes = await fetch(url, {
+          headers: { Range: `bytes=${pos + 10}-${pos + 10 + frameSize - 1}` },
+        });
+        if (!bodyRes.ok) return null;
+        const body = new Uint8Array(await bodyRes.arrayBuffer());
+        // APIC 结构：编码(1) + MIME(以\0结尾) + 图片类型(1) + 描述(以\0结尾) + 图片数据
+        let i = 1;
+        // MIME 类型（始终为 Latin1 单字节 \0 结尾）
+        const mimeStart = i;
+        while (i < body.length && body[i] !== 0) i++;
+        const mime = new TextDecoder("latin1").decode(body.slice(mimeStart, i));
+        i++; // 跳过 \0
+        i++; // 跳过图片类型(1字节)
+        // 描述字段格式多变（可能为空、带 BOM、甚至是非标准路径+填充），
+        // 不精确跳过，而是直接搜索图片魔数定位真正的图片数据起点，最健壮。
+        let dataStart = -1;
+        for (let j = i; j + 1 < body.length; j++) {
+          // JPEG: FF D8 FF，PNG: 89 50 4E 47
+          if (
+            (body[j] === 0xff && body[j + 1] === 0xd8 && body[j + 2] === 0xff) ||
+            (body[j] === 0x89 && body[j + 1] === 0x50 && body[j + 2] === 0x4e && body[j + 3] === 0x47)
+          ) {
+            dataStart = j;
+            break;
+          }
+        }
+        if (dataStart < 0) return null;
+        const imgData = body.slice(dataStart);
+        if (imgData.length > 0) return { mime: mime || "image/jpeg", data: imgData };
+      }
+      pos += 10 + frameSize;
+    }
+  } catch {}
+  return null;
+};
+
+// FLAC：从 PICTURE 元数据块提取封面
+const extractFlacCover = async (url) => {
+  try {
+    let pos = 4;
+    let last = false;
+    for (let i = 0; i < 32 && !last; i++) {
+      const headerRes = await fetch(url, { headers: { Range: `bytes=${pos}-${pos + 3}` } });
+      if (!headerRes.ok) break;
+      const header = new Uint8Array(await headerRes.arrayBuffer());
+      if (header.length < 4) break;
+      last = (header[0] & 0x80) !== 0;
+      const type = header[0] & 0x7f;
+      const len = (header[1] << 16) | (header[2] << 8) | header[3];
+      const dataStart = pos + 4;
+      if (type === 6) {
+        // PICTURE 块
+        const dataRes = await fetch(url, {
+          headers: { Range: `bytes=${dataStart}-${dataStart + len - 1}` },
+        });
+        if (!dataRes.ok) return null;
+        const block = new Uint8Array(await dataRes.arrayBuffer());
+        // PICTURE 结构：type(4大端) + mimeLen(4大端) + mime + descLen(4大端) + desc + 宽(4)+高(4)+深度(4)+颜色数(4) + dataLen(4大端) + data
+        let o = 0;
+        const readU32BE = () => {
+          const v = (block[o] << 24) | (block[o + 1] << 16) | (block[o + 2] << 8) | block[o + 3];
+          o += 4;
+          return v >>> 0;
+        };
+        if (block.length < 8) return null;
+        readU32BE(); // 图片类型
+        const mimeLen = readU32BE();
+        const mime = new TextDecoder("latin1").decode(block.slice(o, o + mimeLen));
+        o += mimeLen;
+        const descLen = readU32BE();
+        o += descLen; // 跳过描述
+        o += 16; // 宽(4)+高(4)+深度(4)+颜色数(4)
+        const dataLen = readU32BE();
+        const imgData = block.slice(o, o + dataLen);
+        if (imgData.length > 0) return { mime: mime || "image/jpeg", data: imgData };
+      }
+      pos = dataStart + len;
+    }
+  } catch {}
+  return null;
+};
+
+// M4A：从 MP4 容器的 covr atom 提取封面（moov → udta → meta → ilst → covr → data）
+const extractM4aCover = async (url) => {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+
+    const readAtoms = (start, end) => {
+      const atoms = [];
+      let p = start;
+      while (p + 8 <= end) {
+        let size = (buf[p] << 24) | (buf[p + 1] << 16) | (buf[p + 2] << 8) | buf[p + 3];
+        let type = "";
+        for (let i = 0; i < 4; i++) type += String.fromCharCode(buf[p + 4 + i]);
+        let dataStart = p + 8;
+        if (size === 1) {
+          size = (buf[p + 8] << 24) | (buf[p + 9] << 16) | (buf[p + 10] << 8) | buf[p + 11];
+          dataStart = p + 16;
+        }
+        if (size < 8 || size > end - p) break;
+        atoms.push({ type, size, start: p, dataStart });
+        p += size;
+      }
+      return atoms;
+    };
+
+    const top = readAtoms(0, buf.length);
+    const moov = top.find((a) => a.type === "moov");
+    if (!moov) return null;
+
+    const udta = readAtoms(moov.dataStart, moov.start + moov.size).find((a) => a.type === "udta");
+    if (!udta) return null;
+
+    const meta = readAtoms(udta.dataStart, udta.start + udta.size).find((a) => a.type === "meta");
+    if (!meta) return null;
+
+    // meta 的 dataStart 之后有 4 字节 version/flags，然后才是 ilst
+    const ilst = readAtoms(meta.dataStart + 4, meta.start + meta.size).find((a) => a.type === "ilst");
+    if (!ilst) return null;
+
+    // 遍历 ilst 找 covr atom
+    const items = readAtoms(ilst.dataStart, ilst.start + ilst.size);
+    for (const item of items) {
+      if (item.type !== "covr") continue;
+      // covr 内含一个 data atom：data 的 payload 是 type/flags(4字节) + 图片二进制
+      const dataAtom = readAtoms(item.dataStart, item.start + item.size).find((a) => a.type === "data");
+      if (!dataAtom) continue;
+      // data atom 结构：size(4) + "data"(4) + type indicator(4) + locale(4) + 图片二进制
+      const payload = dataAtom.dataStart + 8; // 跳过 type indicator + locale 共 8 字节
+      const len = dataAtom.start + dataAtom.size - payload;
+      if (len <= 0) continue;
+      const imgData = buf.slice(payload, payload + len);
+      // 根据图片魔数判断 MIME
+      let mime = "image/jpeg";
+      if (imgData[0] === 0x89 && imgData[1] === 0x50) mime = "image/png";
+      else if (imgData[0] === 0x47 && imgData[1] === 0x49) mime = "image/gif";
+      else if (imgData[0] === 0x42 && imgData[1] === 0x4d) mime = "image/bmp";
+      else if (imgData[0] === 0xff && imgData[1] === 0xd8) mime = "image/jpeg";
+      if (imgData.length > 0) return { mime, data: imgData };
+    }
+  } catch {}
+  return null;
+};
+
+// 将封面数据转成 blob URL
+const loadCover = async (song) => {
+  // 释放旧的 blob URL
+  if (coverUrl.value) URL.revokeObjectURL(coverUrl.value);
+  coverUrl.value = "";
+  // 注意：不重置 coverBgEnabled，保留用户的背景开关偏好；
+  // 显示背景由 coverBgEnabled && coverUrl 共同决定（没封面时自然不显示）
+  const cover = await extractCover(song.src);
+  if (cover) {
+    const blob = new Blob([cover.data], { type: cover.mime });
+    coverUrl.value = URL.createObjectURL(blob);
+  }
+};
+
+// 切换封面作为面板背景
+const toggleCoverBg = () => {
+  if (!coverUrl.value) return; // 无封面不可切换
+  coverBgEnabled.value = !coverBgEnabled.value;
+  try {
+    localStorage.setItem(COVER_BG_KEY, coverBgEnabled.value ? "1" : "0");
+  } catch {}
+};
+
+// 加载歌词：优先本地 lrc 文件，其次音频内嵌歌词（MP3 USLT / FLAC LYRICS）
+const loadLyrics = async (song) => {
+  const musicNow = store.musicNow;
+  musicNow.title = song.name;
+  musicNow.lyrics = [];
+  musicNow.lyricIndex = -1;
+  // 1. 尝试同名 .lrc 文件（与音频同目录、同 base 名）
+  const lrcUrl = song.src.replace(/\.\w+$/, "") + ".lrc";
+  try {
+    const res = await fetch(lrcUrl);
+    if (res.ok) {
+      const text = await res.text();
+      const lines = parseLrc(text);
+      if (lines.length > 0) {
+        musicNow.lyrics = lines;
+        return;
+      }
+    }
+  } catch {}
+  // 2. 尝试音频内嵌歌词（MP3 USLT 帧 / FLAC Vorbis LYRICS，可能是带时间轴的 LRC 文本）
+  const embedded = await extractEmbeddedLyrics(song.src);
+  if (embedded) {
+    // 先尝试按 LRC 解析（内嵌歌词常是带时间轴的 LRC 格式）
+    const lrcLines = parseLrc(embedded);
+    if (lrcLines.length > 0) {
+      musicNow.lyrics = lrcLines;
+    } else {
+      // 不是 LRC，按纯文本逐行平铺（无时间高亮）
+      const plain = embedded
+        .split(/\r?\n/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((text) => ({ time: -1, text }));
+      if (plain.length > 0) musicNow.lyrics = plain;
+    }
+  }
+};
+
+// 根据当前播放时间更新高亮歌词行
+const syncLyric = () => {
+  const musicNow = store.musicNow;
+  const lyrics = musicNow.lyrics;
+  if (!lyrics || lyrics.length === 0) return;
+  const t = currentTime.value;
+  let idx = -1;
+  for (let i = 0; i < lyrics.length; i++) {
+    if (lyrics[i].time >= 0 && lyrics[i].time <= t) idx = i;
+    else if (lyrics[i].time > t) break;
+  }
+  if (idx !== musicNow.lyricIndex) musicNow.lyricIndex = idx;
+};
+
+
+// 位置与拖拽：pos 代表按钮左上角像素坐标，默认放在左侧中间靠窗
 const POS_KEY = "music-player-pos";
+const FAB_SIZE = 44; // 按钮直径
 const getDefaultPos = () => {
   if (typeof window === "undefined") return { x: 16, y: 0 };
-  // 左侧中间：x 贴左 16px，y 为视口高度一半（按钮垂直居中）
-  return { x: 16, y: window.innerHeight / 2 - 22 };
+  // 左侧中间：按钮贴左 16px，垂直居中
+  return { x: 16, y: window.innerHeight / 2 - FAB_SIZE / 2 };
 };
 const loadPos = () => {
   try {
@@ -190,12 +861,36 @@ const loadPos = () => {
   return getDefaultPos();
 };
 const pos = reactive(loadPos());
-const rootEl = ref(null);
+const fabEl = ref(null);
 const savePos = () => {
   try {
     localStorage.setItem(POS_KEY, JSON.stringify({ x: pos.x, y: pos.y }));
   } catch {}
 };
+
+// 面板定位：面板是独立的 fixed 元素，根据悬浮球位置（pos）计算 bottom/right
+// 用 computed 让面板样式自动跟随 pos 响应式更新（拖拽时零延迟同步）
+const panelStyle = computed(() => {
+  // 球位于面板的右下角外围：面板右下角紧贴球的左上角外侧
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const GAP = 8;
+  // 面板宽 300，高按内容估算（用实际高度更准，但 fixed 定位用 bottom/right 即可）
+  // 面板右边缘对齐球的左边缘，底边对齐球的顶边（球在面板右下方外侧），留 8px 间距
+  let right = vw - pos.x + GAP;
+  let bottom = vh - pos.y + GAP;
+  // 保证面板完整落在可见区域内：面板不能超出屏幕左侧和顶部
+  // 面板宽 300px，若 right > vw - 300 - 10，说明面板右边缘太靠左导致面板超出左侧 → 实际上 right 越大面板越靠左
+  // right 最大不超过 vw - 10（面板左边缘至少 10px）
+  const maxRight = vw - 10 - 300; // 面板左边缘 = vw - right - 300，需 >= 10 → right <= vw - 310
+  right = Math.min(right, maxRight);
+  // bottom 最大不超过 vh - 10（面板顶部至少 10px）
+  bottom = Math.min(bottom, vh - 10);
+  return {
+    right: `${right}px`,
+    bottom: `${bottom}px`,
+  };
+});
 
 // 拖拽状态
 let dragging = false;
@@ -204,25 +899,14 @@ let dragStartY = 0;
 let startPosX = 0;
 let startPosY = 0;
 let moved = false;
-let rafId = 0;
 let lastDx = 0;
 let lastDy = 0;
 
 const clampPos = () => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // 面板展开时宽度更大，按面板宽度限制；否则按按钮尺寸
-  const w = panelOpen.value ? 300 : 44;
-  const h = panelOpen.value ? 200 : 44;
-  pos.x = Math.min(Math.max(pos.x, 8), vw - w - 8);
-  pos.y = Math.min(Math.max(pos.y, 8), vh - h - 8);
-};
-
-// 直接把 transform 写到 DOM，绕过 Vue 响应式，保证拖动跟手
-const applyTransform = (x, y) => {
-  if (rootEl.value) {
-    rootEl.value.style.transform = `translate(${x}px, ${y}px)`;
-  }
+  pos.x = Math.min(Math.max(pos.x, 8), vw - FAB_SIZE - 8);
+  pos.y = Math.min(Math.max(pos.y, 8), vh - FAB_SIZE - 8);
 };
 
 // 提取指针坐标（兼容 mouse / touch）
@@ -253,30 +937,19 @@ const onDragMove = (e) => {
   lastDx = p.x - dragStartX;
   lastDy = p.y - dragStartY;
   if (Math.abs(lastDx) > 4 || Math.abs(lastDy) > 4) moved = true;
-  if (rafId) return;
-  rafId = requestAnimationFrame(() => {
-    rafId = 0;
-    applyTransform(startPosX + lastDx, startPosY + lastDy);
-  });
+  // 直接更新响应式 pos，由 Vue 管理 :style（球和面板 computed 自动同步，零延迟）
+  pos.x = startPosX + lastDx;
+  pos.y = startPosY + lastDy;
 };
 
 const onDragEnd = () => {
   if (!dragging) return;
   dragging = false;
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
-  // 计算最终位置写回响应式状态并夹紧
+  // 夹紧边界（pos 为按钮左上角）
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const w = panelOpen.value ? 300 : 44;
-  const h = panelOpen.value ? 200 : 44;
-  const x = Math.min(Math.max(startPosX + lastDx, 8), vw - w - 8);
-  const y = Math.min(Math.max(startPosY + lastDy, 8), vh - h - 8);
-  pos.x = x;
-  pos.y = y;
-  applyTransform(x, y);
+  pos.x = Math.min(Math.max(pos.x, 8), vw - FAB_SIZE - 8);
+  pos.y = Math.min(Math.max(pos.y, 8), vh - FAB_SIZE - 8);
   savePos();
 };
 
@@ -288,13 +961,13 @@ const onPanelDragStart = (e) => {
 
 const onFabClick = () => {
   if (moved) return; // 拖拽结束后不触发点击
-  panelOpen.value = true;
+  panelOpen.value = !panelOpen.value; // 点击切换显示/隐藏面板
 };
 
 const audio = new Audio();
 audio.preload = "metadata";
 
-const current = computed(() => playlist[currentIndex.value] || { name: "", artist: "" });
+const current = computed(() => playlist.value[currentIndex.value] || { name: "", artist: "" });
 
 const progress = computed(() => {
   if (!duration.value) return 0;
@@ -311,11 +984,15 @@ const formatTime = (sec) => {
 };
 
 const load = (index) => {
-  const song = playlist[index];
+  const song = playlist.value[index];
   if (!song) return;
   audio.src = song.src;
   currentIndex.value = index;
   audio.play().catch(() => {});
+  // 加载歌词
+  loadLyrics(song);
+  // 加载封面
+  loadCover(song);
 };
 
 const playAt = (index) => {
@@ -350,7 +1027,7 @@ const prev = () => {
     audio.currentTime = 0;
     return;
   }
-  const prevIndex = (currentIndex.value - 1 + playlist.length) % playlist.length;
+  const prevIndex = (currentIndex.value - 1 + playlist.value.length) % playlist.value.length;
   load(prevIndex);
   isPlaying.value = true;
 };
@@ -378,9 +1055,24 @@ const toggleMute = () => {
   }
 };
 
+// 下载歌曲：通过 <a download> 触发浏览器下载；可传索引下载指定歌曲，默认下载当前播放
+const downloadSong = (index) => {
+  const song = playlist.value[index ?? currentIndex.value];
+  if (!song) return;
+  const a = document.createElement("a");
+  a.href = song.src;
+  // 下载文件名用歌曲名，保留原扩展名
+  const ext = song.src.split(".").pop() || "mp3";
+  a.download = `${song.name}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+};
+
 // 音频事件
 audio.addEventListener("timeupdate", () => {
   currentTime.value = audio.currentTime;
+  syncLyric();
 });
 audio.addEventListener("loadedmetadata", () => {
   duration.value = audio.duration;
@@ -399,8 +1091,10 @@ audio.addEventListener("pause", () => {
 audio.volume = volume.value;
 
 // 自动播放：开启后尝试在首次可交互时播放（浏览器可能拦截，需静默失败）
-onMounted(() => {
-  if (musicAutoPlay.value && !audio.src) {
+onMounted(async () => {
+  if (!musicAutoPlay.value) return;
+  await playlistReady;
+  if (playlist.value.length > 0 && !audio.src) {
     load(0);
     isPlaying.value = true;
   }
@@ -430,19 +1124,12 @@ window.addEventListener("touchend", onDragEnd);
 </script>
 
 <style lang="scss" scoped>
-.music-player {
+/* 悬浮按钮 */
+.player-fab {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-/* 悬浮按钮 */
-.player-fab {
+  z-index: 50;
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -472,8 +1159,10 @@ window.addEventListener("touchend", onDragEnd);
   }
 }
 
-/* 面板 */
+/* 面板：独立 fixed 定位，bottom/left 由 JS 根据悬浮球位置计算 */
 .player-panel {
+  position: fixed;
+  z-index: 49;
   width: 300px;
   border-radius: 16px;
   background: rgb(20 20 24 / 78%);
@@ -482,6 +1171,25 @@ window.addEventListener("touchend", onDragEnd);
   padding: 14px 16px;
   color: #eee;
   overflow: hidden;
+}
+
+/* 封面背景层：铺满面板，轻度虚化 + 半透明遮罩 */
+.panel-cover-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(6px) brightness(0.85);
+  transform: scale(1.15); // 略放大避免 blur 边缘露白
+  pointer-events: none;
+}
+
+/* 面板内容置于背景层之上 */
+.player-panel > :not(.panel-cover-bg) {
+  position: relative;
+  z-index: 1;
 }
 
 .panel-head {
@@ -506,12 +1214,21 @@ window.addEventListener("touchend", onDragEnd);
   background: rgb(255 255 255 / 8%);
   color: #ffd666;
   flex-shrink: 0;
+  overflow: hidden;
   &.spinning {
     animation: spin 6s linear infinite;
   }
   .i-icon {
     display: flex;
   }
+}
+
+.disc-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
 }
 
 .track-info {
@@ -623,9 +1340,6 @@ window.addEventListener("touchend", onDragEnd);
       filter: brightness(1.08);
     }
   }
-  .flip {
-    transform: scaleX(-1);
-  }
 }
 
 .panel-foot {
@@ -680,6 +1394,28 @@ window.addEventListener("touchend", onDragEnd);
   }
 }
 
+.lyric-toggle {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgb(255 255 255 / 35%);
+  transition: color 0.25s, text-shadow 0.25s;
+  &:hover {
+    color: #fff;
+  }
+  // 开启状态：金色高亮
+  &.active {
+    color: #ffd666;
+    text-shadow: 0 0 8px rgb(255 214 102 / 60%);
+  }
+}
+
 .playlist-toggle {
   cursor: pointer;
   display: flex;
@@ -729,6 +1465,24 @@ window.addEventListener("touchend", onDragEnd);
   text-overflow: ellipsis;
 }
 
+.item-download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: rgb(255 255 255 / 45%);
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+  &:hover {
+    color: #ffd666;
+  }
+}
+
+// 鼠标移到歌曲行上才显示下载按钮
+.playlist-item:hover .item-download {
+  opacity: 1;
+}
+
 .item-eq {
   display: flex;
   align-items: flex-end;
@@ -772,12 +1526,11 @@ window.addEventListener("touchend", onDragEnd);
 
 .panel-enter-active,
 .panel-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.25s ease;
 }
 .panel-enter-from,
 .panel-leave-to {
   opacity: 0;
-  transform: translateY(12px) scale(0.96);
 }
 
 .list-enter-active,

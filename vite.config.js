@@ -7,6 +7,7 @@ import vue from "@vitejs/plugin-vue";
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
 import viteCompression from "vite-plugin-compression";
+import { musicManifestPlugin } from "./scripts/music-manifest-plugin.mjs";
 
 const SITE_LINKS_PATH = resolve(__dirname, "src/assets/siteLinks.json");
 const SITE_LINKS_JSONLD_TOKEN = "<!-- __SITE_LINKS_JSON_LD__ -->";
@@ -78,6 +79,7 @@ export default defineConfig(({ mode }) => {
         imports: ["vue"],
       }),
       Components(),
+      musicManifestPlugin(),
       injectSiteLinksJsonLd(env.VITE_SITE_NAME),
       VitePWA({
         registerType: "autoUpdate",

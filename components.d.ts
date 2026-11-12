@@ -14,6 +14,7 @@ declare module '@vue/runtime-core' {
     Hitokoto: typeof import('./src/components/Hitokoto.vue')['default']
     Links: typeof import('./src/components/Links.vue')['default']
     Loading: typeof import('./src/components/Loading.vue')['default']
+    Lyrics: typeof import('./src/components/Lyrics.vue')['default']
     Message: typeof import('./src/components/Message.vue')['default']
     MoreContent: typeof import('./src/components/MoreContent.vue')['default']
     MusicPlayer: typeof import('./src/components/MusicPlayer.vue')['default']

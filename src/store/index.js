@@ -26,6 +26,14 @@ export const mainStore = defineStore("main", {
       musicEnabled: true, // 音乐组件开关
       musicAutoPlay: false, // 音乐自动播放
       musicMode: "order", // 播放模式：order 列表循环 / single 单曲循环 / random 随机
+      lyricsEnabled: true, // 歌词显示开关
+      // 歌词共享状态（不持久化）：由 MusicPlayer 更新，Lyrics 组件订阅显示
+      musicNow: {
+        title: "", // 当前歌曲名
+        currentTime: 0, // 当前播放秒数
+        lyrics: [], // 歌词行数组 [{ time, text }]
+        lyricIndex: -1, // 当前高亮歌词行索引
+      },
       persistVersion: 0, // 本地配置版本号（用于迁移）
     };
   },
@@ -58,6 +66,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode", "lyricsEnabled"],
   },
 });

@@ -40,6 +40,8 @@
       </Transition>
       <!-- 音乐播放器 -->
       <MusicPlayer v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
+      <!-- 歌词显示 -->
+      <Lyrics v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
     </main>
   </Transition>
 </template>
@@ -60,6 +62,7 @@ import Box from "@/views/Box/index.vue";
 import MoreSet from "@/views/MoreSet/index.vue";
 import FestivalLantern from "@/components/FestivalLantern.vue";
 import MusicPlayer from "@/components/MusicPlayer.vue";
+import Lyrics from "@/components/Lyrics.vue";
 import config from "@/../package.json";
 
 const store = mainStore();

@@ -1,5 +1,5 @@
 ﻿<template>
-  <footer id="footer" :class="store.footerBlur ? 'blur' : null">
+  <footer id="footer" :class="[store.footerBlur ? 'blur' : null, lyricsShowing ? 'lyrics-on' : null]">
     <Transition name="fade" mode="out-in">
       <div v-if="!store.playerState || !store.playerLrcShow" class="power dock-panel">
         <span class="footer-item">
@@ -36,6 +36,11 @@ import config from "@/../package.json";
 
 const store = mainStore();
 const fullYear = new Date().getFullYear();
+
+// 歌词是否正在显示：歌词显示时禁用底栏版权 hover 浮现，避免鼠标移到底部时弹出
+const lyricsShowing = computed(
+  () => store.lyricsEnabled && store.musicEnabled && store.musicNow.title,
+);
 
 const startYear = ref(import.meta.env.VITE_SITE_START?.length >= 4 ? import.meta.env.VITE_SITE_START.substring(0, 4) : null);
 const siteIcp = ref(import.meta.env.VITE_SITE_ICP);
@@ -93,6 +98,14 @@ const siteUrl = computed(() => {
     transform: translate(-50%, 0) scale(1);
     opacity: 1;
     pointer-events: auto;
+  }
+
+  // 歌词显示时：禁止 hover 弹出 copyright
+  &.lyrics-on:hover .dock-panel,
+  &.lyrics-on:focus-within .dock-panel {
+    transform: translate(-50%, 22px) scale(0.92);
+    opacity: 0;
+    pointer-events: none;
   }
 
   .power {
