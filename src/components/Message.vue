@@ -62,6 +62,74 @@ const changeBox = () => {
 
 // 点击 Logo：切换生命状态的显示/隐藏
 const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json";
+const LOCAL_STATUS_URL = "/status.json"; // 项目内置兜底数据
+const CACHE_KEY = "status-json-cache";
+const CACHE_TIME_KEY = "status-json-cache-time";
+const CACHE_TTL = 10 * 60 * 1000; // 10 分钟
+
+// 校验数据是否为有效的 status 对象
+const isValidStatus = (data) =>
+  data && typeof data === "object" && Object.keys(data).length > 0;
+
+// 从浏览器本地缓存读取
+const readCache = () => {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    const timeRaw = localStorage.getItem(CACHE_TIME_KEY);
+    if (!raw || !timeRaw) return null;
+    const data = JSON.parse(raw);
+    if (!isValidStatus(data)) return null;
+    return { data, time: Number(timeRaw) };
+  } catch {
+    return null;
+  }
+};
+
+// 写入浏览器本地缓存
+const writeCache = (data) => {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    localStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+  } catch {}
+};
+
+// 获取状态数据：优先本地缓存（10 分钟内），其次远程，最后项目内置兜底
+const fetchStatus = async () => {
+  // 1. 读本地缓存，未超过 10 分钟则直接返回
+  const cached = readCache();
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
+    return cached.data;
+  }
+
+  // 2. 缓存过期/无缓存：尝试请求远程更新
+  try {
+    const res = await fetch(STATUS_URL, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (isValidStatus(data)) {
+        writeCache(data); // 更新缓存
+        return data;
+      }
+    }
+  } catch {
+    // 远程失败，继续走兜底
+  }
+
+  // 3. 远程获取不到：若有旧缓存，用旧缓存
+  if (cached) return cached.data;
+
+  // 4. 无任何缓存：回退到项目内置的 status.json
+  try {
+    const res = await fetch(LOCAL_STATUS_URL, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (isValidStatus(data)) return data;
+    }
+  } catch {}
+
+  return null;
+};
+
 const handleLogoClick = async () => {
   // 当前正显示生命状态时，点击则关闭盒子
   if (store.boxOpenState && store.boxContentType === "status") {
@@ -75,23 +143,17 @@ const handleLogoClick = async () => {
   }
 
   // 盒子未打开：获取生命状态 JSON 并展示
-  try {
-    const res = await fetch(STATUS_URL, { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data || typeof data !== "object" || Object.keys(data).length === 0) return;
+  const data = await fetchStatus();
+  if (!data) return; // 完全获取不到时静默不展示
 
-    store.statusData = data;
-    store.boxContentType = "status";
-    store.boxOpenState = true;
+  store.statusData = data;
+  store.boxContentType = "status";
+  store.boxOpenState = true;
 
-    // 若已故，注册死亡纪念日并立即检测是否触发默哀
-    if (data.status !== "alive" && data.death_date) {
-      registerDeathAnniversary(data.death_date, data.name);
-      checkDays();
-    }
-  } catch {
-    // 获取失败时静默不展示
+  // 若已故，注册死亡纪念日并立即检测是否触发默哀
+  if (data.status !== "alive" && data.death_date) {
+    registerDeathAnniversary(data.death_date, data.name);
+    checkDays();
   }
 };
 
