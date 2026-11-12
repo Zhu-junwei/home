@@ -1,4 +1,4 @@
-import { h } from "vue";
+import { h, ref } from "vue";
 import SpaCandle from "@icon-park/vue-next/es/icons/SpaCandle";
 import { ElMessage } from "element-plus/es/components/message/index";
 import dayjs from "dayjs";
@@ -82,6 +82,9 @@ const anniversaries = {
 // 动态死亡纪念日（来自生命状态），格式：{ "M.D": { name, year } }
 const deathAnniversaries = {};
 
+// 死亡纪念日注册版本号：注册后递增，用于触发节日灯笼重新计算（忌日优先）
+const memorialVersion = ref(0);
+
 // 注册死亡纪念日：根据死亡日期，往后每年的同月同日都是一个周年纪念日
 export const registerDeathAnniversary = (deathDate, name = "") => {
   if (!deathDate) return;
@@ -92,7 +95,11 @@ export const registerDeathAnniversary = (deathDate, name = "") => {
     deathDate: d,
     name,
   };
+  memorialVersion.value += 1;
 };
+
+// 获取死亡纪念日注册版本号（供响应式依赖使用）
+export const getMemorialVersion = () => memorialVersion.value;
 
 // 计算已故几年（截至今天）
 const calcDeathYears = (deathDate) => {
@@ -108,6 +115,11 @@ const calcDeathYears = (deathDate) => {
   }
   return years;
 };
+
+// 判断某天（"M.D" 格式）是否为忌日/纪念日（固定纪念日或死亡纪念日）
+const isMemorialDay = (key) =>
+  Object.prototype.hasOwnProperty.call(anniversaries, key) ||
+  Object.prototype.hasOwnProperty.call(deathAnniversaries, key);
 
 // 在页面注入灰色滤镜（默哀）
 export const applyMemorialGray = () => {
@@ -133,7 +145,6 @@ export const checkDays = () => {
     message = `今天是${anniversaries[key]}`;
     shouldGray = true;
   }
-
   // 死亡周年纪念日
   if (Object.prototype.hasOwnProperty.call(deathAnniversaries, key)) {
     const { deathDate, name } = deathAnniversaries[key];
@@ -160,11 +171,17 @@ export const checkDays = () => {
 
 // 节日红灯笼：返回当前是否处于挂灯笼的节日，以及左右灯笼文字
 // 春节（正月初一）、国庆（10.1）、元旦（1.1）、中秋（八月十五）
+// 若当天为忌日（默哀日），优先进入默哀，不挂灯笼
 export const getFestivalLantern = () => {
   const now = new Date();
   const mon = now.getMonth() + 1;
   const date = now.getDate();
   const key = `${mon}.${date}`;
+
+  // 忌日优先：默哀日不挂红灯笼
+  if (isMemorialDay(key)) {
+    return { active: false, left: "", right: "" };
+  }
 
   // 固定阳历节日
   const solarFestivals = {

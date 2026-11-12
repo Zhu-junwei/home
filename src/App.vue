@@ -43,7 +43,7 @@
 </template>
 
 <script setup>
-import { checkDays, registerDeathAnniversary, getFestivalLantern } from "@/utils/getTime.js";
+import { checkDays, registerDeathAnniversary, getFestivalLantern, getMemorialVersion } from "@/utils/getTime.js";
 import HamburgerButton from "@icon-park/vue-next/es/icons/HamburgerButton";
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
 import { mainStore } from "@/store";
@@ -60,8 +60,11 @@ import FestivalLantern from "@/components/FestivalLantern.vue";
 import config from "@/../package.json";
 
 const store = mainStore();
-// 节日红灯笼
-const festival = getFestivalLantern();
+// 节日红灯笼（响应式：死亡纪念日注册后自动重算，确保忌日优先于节日）
+const festival = computed(() => {
+  getMemorialVersion(); // 依赖死亡纪念日注册版本，注册后触发重算
+  return getFestivalLantern();
+});
 const isCalendarMode = computed(() => store.boxOpenState && store.boxContentType === "calendar");
 const isMobileViewport = computed(() => {
   const fallbackWidth = typeof window !== "undefined" ? window.innerWidth : 9999;
