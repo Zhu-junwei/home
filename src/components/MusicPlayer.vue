@@ -1169,7 +1169,11 @@ const togglePlay = () => {
 };
 
 const next = () => {
-  const nextIndex = getNextIndex();
+  // 手动点"下一曲"时，无论播放模式（含单曲循环）都强制切到下一首
+  const nextIndex =
+    musicMode.value === "single"
+      ? (currentIndex.value + 1) % playlist.value.length
+      : getNextIndex();
   load(nextIndex);
   isPlaying.value = true;
 };
@@ -1243,7 +1247,10 @@ audio.addEventListener("loadedmetadata", () => {
   duration.value = audio.duration;
 });
 audio.addEventListener("ended", () => {
-  next();
+  // 自然播放结束：按播放模式决定（单曲循环则循环当前曲）
+  const idx = getNextIndex();
+  load(idx);
+  isPlaying.value = true;
 });
 audio.addEventListener("play", () => {
   isPlaying.value = true;
