@@ -1,6 +1,9 @@
 <template>
   <div class="status-capsule">
     <div class="title">
+      <div class="avatar" @click="openPreview" title="点击查看大图">
+        <img :src="avatarUrl" alt="头像" />
+      </div>
       <heartbeat theme="two-tone" size="24" />
       <span>生命状态</span>
     </div>
@@ -62,6 +65,16 @@
         </div>
       </template>
     </div>
+
+    <!-- 头像放大预览：Teleport 到 body，全屏遮罩，点击关闭 -->
+    <Teleport to="body">
+      <Transition name="preview-fade">
+        <div v-if="previewVisible" class="avatar-preview-mask" @click="closePreview">
+          <img :src="avatarUrl" alt="头像大图" @click.stop />
+          <div class="preview-close" @click="closePreview">×</div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -73,6 +86,16 @@ import { mainStore } from "@/store";
 
 const store = mainStore();
 const data = computed(() => store.statusData);
+
+// 头像：项目根目录照片（复制到 public/images/avatar.jpg 作为静态资源）
+const avatarUrl = "/images/avatar.jpg";
+const previewVisible = ref(false);
+const openPreview = () => {
+  previewVisible.value = true;
+};
+const closePreview = () => {
+  previewVisible.value = false;
+};
 
 const statusText = computed(() => {
   if (!data.value) return "";
@@ -152,11 +175,18 @@ onMounted(() => {
   timer = setInterval(() => {
     now.value = Date.now();
   }, 60 * 1000);
+  // ESC 关闭头像放大预览
+  window.addEventListener("keydown", onKeydown);
 });
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
+  window.removeEventListener("keydown", onKeydown);
 });
+
+const onKeydown = (e) => {
+  if (e.key === "Escape") closePreview();
+};
 </script>
 
 <style lang="scss" scoped>
@@ -169,6 +199,30 @@ onBeforeUnmount(() => {
     align-items: center;
     margin: 0.2rem 0 1.5rem;
     font-size: 1.1rem;
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 2px solid rgb(255 255 255 / 30%);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+      &:hover {
+        transform: scale(1.08);
+        box-shadow: 0 4px 12px rgb(0 0 0 / 40%);
+      }
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+    }
 
     .i-icon {
       display: flex;
@@ -239,5 +293,61 @@ onBeforeUnmount(() => {
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.4px;
   }
+}
+</style>
+
+<style lang="scss">
+/* 头像放大预览遮罩（Teleport 到 body，需全局样式） */
+.avatar-preview-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 82%);
+  backdrop-filter: blur(6px);
+  cursor: zoom-out;
+
+  img {
+    max-width: 86vw;
+    max-height: 86vh;
+    border-radius: 10px;
+    box-shadow: 0 12px 48px rgb(0 0 0 / 60%);
+    object-fit: contain;
+  }
+
+  .preview-close {
+    position: absolute;
+    top: 18px;
+    right: 24px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    line-height: 1;
+    color: rgb(255 255 255 / 80%);
+    cursor: pointer;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 10%);
+    transition: background 0.2s, color 0.2s;
+
+    &:hover {
+      background: rgb(255 255 255 / 22%);
+      color: #fff;
+    }
+  }
+}
+
+/* 放大预览淡入淡出 */
+.preview-fade-enter-active,
+.preview-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.preview-fade-enter-from,
+.preview-fade-leave-to {
+  opacity: 0;
 }
 </style>

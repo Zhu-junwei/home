@@ -6,8 +6,8 @@
       v-if="musicEnabled"
       ref="fabEl"
       class="player-fab"
-      :class="{ playing: isPlaying }"
-      :style="{ left: pos.x + 'px', top: pos.y + 'px' }"
+      :class="{ playing: isPlaying, dragging: isDragging }"
+      :style="{ transform: `translate(${pos.x}px, ${pos.y}px)` }"
       @mousedown.prevent="onDragStart"
       @touchstart="onDragStart"
       @click="onFabClick"
@@ -17,14 +17,16 @@
     </div>
 
     <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
-    <div v-if="musicEnabled" v-show="panelOpen" class="player-panel" :style="panelStyle">
+    <div v-if="musicEnabled" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
       <!-- 封面背景层：点击封面后启用，虚化铺满整个面板 -->
       <div
         v-if="coverBgEnabled && coverUrl"
         class="panel-cover-bg"
         :style="{
           backgroundImage: `url(${coverUrl})`,
-          filter: `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
+          filter: isDragging
+            ? `brightness(${musicCoverBrightness})`
+            : `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
         }"
       ></div>
       <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart="onPanelDragStart">
@@ -139,9 +141,9 @@ import Down from "@icon-park/vue-next/es/icons/Down";
 import Download from "@icon-park/vue-next/es/icons/Download";
 import SoundOne from "@icon-park/vue-next/es/icons/SoundOne";
 import VolumeMute from "@icon-park/vue-next/es/icons/VolumeMute";
-import Order from "@icon-park/vue-next/es/icons/Order";
 import LoopOnce from "@icon-park/vue-next/es/icons/LoopOnce";
 import Shuffle from "@icon-park/vue-next/es/icons/Shuffle";
+import LoopOne from "./LoopOne.vue";
 import { mainStore } from "@/store";
 import { storeToRefs } from "pinia";
 
@@ -167,8 +169,8 @@ const playlistReady = loadPlaylist();
 
 // 播放模式：order 列表循环 / single 单曲循环 / random 随机
 const MODES = [
-  { key: "order", label: "列表循环", icon: Order },
-  { key: "single", label: "单曲循环", icon: LoopOnce },
+  { key: "order", label: "列表循环", icon: LoopOnce },
+  { key: "single", label: "单曲循环", icon: LoopOne },
   { key: "random", label: "随机播放", icon: Shuffle },
 ];
 const store = mainStore();
@@ -880,31 +882,32 @@ const savePos = () => {
 };
 
 // 面板定位：面板是独立的 fixed 元素，根据悬浮球位置（pos）计算 bottom/right
-// 用 computed 让面板样式自动跟随 pos 响应式更新（拖拽时零延迟同步）
+// 面板可被独立拖拽，拖拽产生的额外偏移记录在 panelShift 中（不移动悬浮球）
+const panelShift = reactive({ x: 0, y: 0 }); // 面板相对默认锚点的额外偏移（x 影响 right，y 影响 bottom）
+// 面板用 transform 平移定位（GPU 合成，不触发 layout/paint），拖球时实时跟随不卡顿
 const panelStyle = computed(() => {
-  // 球位于面板的右下角外围：面板右下角紧贴球的左上角外侧
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const GAP = 8;
-  // 面板宽 300，高按内容估算（用实际高度更准，但 fixed 定位用 bottom/right 即可）
-  // 面板右边缘对齐球的左边缘，底边对齐球的顶边（球在面板右下方外侧），留 8px 间距
+  // 面板默认锚点：右下角紧贴悬浮球左上角外侧
   let right = vw - pos.x + GAP;
   let bottom = vh - pos.y + GAP;
-  // 保证面板完整落在可见区域内：面板不能超出屏幕左侧和顶部
-  // 面板宽 300px，若 right > vw - 300 - 10，说明面板右边缘太靠左导致面板超出左侧 → 实际上 right 越大面板越靠左
-  // right 最大不超过 vw - 10（面板左边缘至少 10px）
-  const maxRight = vw - 10 - 300; // 面板左边缘 = vw - right - 300，需 >= 10 → right <= vw - 310
-  right = Math.min(right, maxRight);
-  // bottom 最大不超过 vh - 10（面板顶部至少 10px）
-  bottom = Math.min(bottom, vh - 10);
+  // 叠加面板手动拖拽偏移：shift.x 为正表示面板向左移（right 增大），shift.y 为正表示面板向上移（bottom 增大）
+  right += panelShift.x;
+  bottom += panelShift.y;
+  // 保证面板完整落在可见区域内
+  const maxRight = vw - 10 - 300;
+  right = Math.min(Math.max(right, 10), maxRight);
+  bottom = Math.min(Math.max(bottom, 10), vh - 10);
+  // 面板锚定右下角 (right:0,bottom:0)，用 translate(-right, -bottom) 平移到目标位置
   return {
-    right: `${right}px`,
-    bottom: `${bottom}px`,
+    transform: `translate(${-right}px, ${-bottom}px)`,
   };
 });
 
 // 拖拽状态
 let dragging = false;
+const isDragging = ref(false); // 拖拽中标记（用于模板降低渲染开销）
 let dragStartX = 0;
 let dragStartY = 0;
 let startPosX = 0;
@@ -940,6 +943,7 @@ const onDragStart = (e) => {
   dragStartY = p.y;
   startPosX = pos.x;
   startPosY = pos.y;
+  isDragging.value = true;
 };
 
 const onDragMove = (e) => {
@@ -956,6 +960,7 @@ const onDragMove = (e) => {
 const onDragEnd = () => {
   if (!dragging) return;
   dragging = false;
+  isDragging.value = false;
   // 夹紧边界（pos 为按钮左上角）
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -964,10 +969,39 @@ const onDragEnd = () => {
   savePos();
 };
 
-// 面板头部拖拽（面板展开时拖动面板）
+// 面板头部拖拽（面板展开时拖动面板自身，独立于悬浮球）
+let panelDragging = false;
+let panelStartX = 0;
+let panelStartY = 0;
+let panelStartShiftX = 0;
+let panelStartShiftY = 0;
+
 const onPanelDragStart = (e) => {
   if (e.target.closest(".panel-close")) return;
-  onDragStart(e);
+  if (e.button !== undefined && e.button !== 0) return;
+  panelDragging = true;
+  isDragging.value = true;
+  const p = getPoint(e);
+  panelStartX = p.x;
+  panelStartY = p.y;
+  panelStartShiftX = panelShift.x;
+  panelStartShiftY = panelShift.y;
+};
+
+const onPanelDragMove = (e) => {
+  if (!panelDragging) return;
+  const p = getPoint(e);
+  const dx = p.x - panelStartX;
+  const dy = p.y - panelStartY;
+  // 向右拖 dx>0 → 面板右移 → right 减小 → shift.x 减小
+  // 向上拖 dy<0 → 面板上移 → bottom 增大 → shift.y 增大
+  panelShift.x = panelStartShiftX - dx;
+  panelShift.y = panelStartShiftY - dy;
+};
+
+const onPanelDragEnd = () => {
+  panelDragging = false;
+  isDragging.value = false;
 };
 
 const onFabClick = () => {
@@ -1172,20 +1206,30 @@ watch(musicEnabled, (val) => {
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("mousemove", onDragMove);
-  window.removeEventListener("mouseup", onDragEnd);
-  window.removeEventListener("touchmove", onDragMove);
-  window.removeEventListener("touchend", onDragEnd);
+  window.removeEventListener("mousemove", onMove);
+  window.removeEventListener("mouseup", onUp);
+  window.removeEventListener("touchmove", onMove);
+  window.removeEventListener("touchend", onUp);
   // 卸载前保存一次最终播放位置，保证刷新/关闭时进度准确
   if (audio.src) savePlayState(current.value.name, audio.currentTime);
   audio.pause();
   audio.src = "";
 });
 
-window.addEventListener("mousemove", onDragMove);
-window.addEventListener("mouseup", onDragEnd);
-window.addEventListener("touchmove", onDragMove, { passive: false });
-window.addEventListener("touchend", onDragEnd);
+// 统一分发：面板拖拽优先，否则走悬浮球拖拽
+const onMove = (e) => {
+  if (panelDragging) onPanelDragMove(e);
+  else onDragMove(e);
+};
+const onUp = () => {
+  if (panelDragging) onPanelDragEnd();
+  else onDragEnd();
+};
+
+window.addEventListener("mousemove", onMove);
+window.addEventListener("mouseup", onUp);
+window.addEventListener("touchmove", onMove, { passive: false });
+window.addEventListener("touchend", onUp);
 </script>
 
 <style lang="scss" scoped>
@@ -1209,6 +1253,7 @@ window.addEventListener("touchend", onDragEnd);
   transition: background 0.25s, box-shadow 0.25s;
   touch-action: none;
   user-select: none;
+  will-change: transform;
   &:active {
     cursor: grabbing;
   }
@@ -1222,11 +1267,19 @@ window.addEventListener("touchend", onDragEnd);
     color: #ffd666;
     animation: fab-breathe 2.4s ease-in-out infinite;
   }
+  &.dragging {
+    backdrop-filter: none;
+    background: rgb(0 0 0 / 55%);
+    transition: none;
+    animation: none;
+  }
 }
 
-/* 面板：独立 fixed 定位，bottom/left 由 JS 根据悬浮球位置计算 */
+/* 面板：锚定右下角，用 transform 平移定位（GPU 合成，拖球时实时跟随不掉帧） */
 .player-panel {
   position: fixed;
+  right: 0;
+  bottom: 0;
   z-index: 49;
   width: 300px;
   border-radius: 16px;
@@ -1236,6 +1289,20 @@ window.addEventListener("touchend", onDragEnd);
   padding: 14px 16px;
   color: #eee;
   overflow: hidden;
+  will-change: transform;
+}
+
+/* 拖拽悬浮球期间：临时降低面板高开销渲染（backdrop-filter 模糊 + 封面旋转动画），
+   封面背景层保留但去掉 blur（由内联 filter 控制），避免移动端拖动球时 GPU 重合成导致掉帧 */
+.player-panel.dragging {
+  backdrop-filter: none;
+  background: rgb(20 20 24 / 92%);
+  .disc.spinning {
+    animation: none;
+  }
+  .item-eq i {
+    animation: none;
+  }
 }
 
 /* 封面背景层：铺满面板，轻度虚化 + 半透明遮罩（blur/brightness 由全局设置控制） */
