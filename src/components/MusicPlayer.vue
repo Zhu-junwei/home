@@ -17,7 +17,7 @@
     </div>
 
     <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
-    <div v-if="musicEnabled" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
+    <div v-if="musicEnabled" v-show="panelOpen" ref="panelEl" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
       <!-- 封面背景层：点击封面后启用，虚化铺满整个面板 -->
       <div
         v-if="coverBgEnabled && coverUrl"
@@ -987,20 +987,52 @@ const savePos = () => {
   } catch {}
 };
 
-// 面板定位：面板是独立的 fixed 元素，只跟随悬浮球位置（pos）计算 bottom/right，不能手动拖拽
+// 面板定位：面板紧贴悬浮球（pos），根据球四周可用空间智能选择展开方向，始终贴近球
 // 面板用 transform 平移定位（GPU 合成，不触发 layout/paint），拖球时实时跟随不卡顿
+const panelEl = ref(null); // 面板 DOM，用于实测宽高
+const panelW = ref(300); // 面板宽度
+const panelH = ref(360); // 面板高度（初始估算，展开后实测）
+
 const panelStyle = computed(() => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const GAP = 8;
-  // 面板默认锚点：右下角紧贴悬浮球左上角外侧
-  let right = vw - pos.x + GAP;
-  let bottom = vh - pos.y + GAP;
-  // 保证面板完整落在可见区域内
-  const maxRight = vw - 10 - 300;
-  right = Math.min(Math.max(right, 10), maxRight);
-  bottom = Math.min(Math.max(bottom, 10), vh - 10);
-  // 面板锚定右下角 (right:0,bottom:0)，用 translate(-right, -bottom) 平移到目标位置
+  const GAP = 6; // 球与面板的间距
+
+  // 球四周可用空间
+  const spaceLeft = pos.x; // 球左侧空间
+  const spaceRight = vw - pos.x - FAB_SIZE; // 球右侧空间
+  const spaceTop = pos.y; // 球上方空间
+  const spaceBottom = vh - pos.y - FAB_SIZE; // 球下方空间
+
+  // 水平方向：优先放左侧，放不下则放右侧
+  const placeLeft = spaceLeft >= panelW.value + GAP;
+  // 垂直方向：优先放上方，放不下则放下方
+  const placeTop = spaceTop >= panelH.value + GAP;
+
+  // 计算面板右边缘到屏幕右、底边到屏幕底的距离（面板锚定 right:0; bottom:0）
+  let right;
+  let bottom;
+
+  if (placeLeft) {
+    // 面板在球左侧：面板右边缘 = 球左边缘 - GAP
+    right = vw - pos.x + GAP;
+  } else {
+    // 面板在球右侧：面板左边缘 = 球右边缘 + GAP
+    right = vw - pos.x - FAB_SIZE - GAP - panelW.value;
+  }
+
+  if (placeTop) {
+    // 面板在球上方：面板底边 = 球顶 - GAP
+    bottom = vh - pos.y + GAP;
+  } else {
+    // 面板在球下方：面板顶边 = 球底 + GAP
+    bottom = vh - pos.y - FAB_SIZE - GAP - panelH.value;
+  }
+
+  // 保证面板完整落在可见区域内（贴近球优先，其次才是不超屏）
+  right = Math.min(Math.max(right, 0), Math.max(0, vw - panelW.value));
+  bottom = Math.min(Math.max(bottom, 0), Math.max(0, vh - panelH.value));
+
   return {
     transform: `translate(${-right}px, ${-bottom}px)`,
   };
@@ -1074,6 +1106,16 @@ const onFabClick = () => {
   if (moved) return; // 拖拽结束后不触发点击
   panelOpen.value = !panelOpen.value; // 点击切换显示/隐藏面板
 };
+
+// 面板展开时实测宽高，供智能贴球定位使用
+watch(panelOpen, async (open) => {
+  if (!open) return;
+  await nextTick();
+  if (panelEl.value) {
+    panelW.value = panelEl.value.offsetWidth || 300;
+    panelH.value = panelEl.value.offsetHeight || 360;
+  }
+});
 
 const audio = new Audio();
 audio.preload = "metadata";
