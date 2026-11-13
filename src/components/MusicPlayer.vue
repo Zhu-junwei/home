@@ -41,7 +41,7 @@
         </div>
         <div class="track-info">
           <div class="track-name" :title="current.name">{{ current.name }}</div>
-          <div class="track-desc">{{ current.artist || "本地音乐" }} · {{ playlist.length }} 首</div>
+          <div class="track-desc">{{ current.artist || "本地音乐" }}</div>
         </div>
         <div class="panel-close" @click="panelOpen = false" title="收起">
           <component :is="Down" size="16" />
