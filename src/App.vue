@@ -201,8 +201,8 @@ onBeforeUnmount(() => {
     display: flex;
     justify-content: center;
     align-items: center;
-    top: 84%;
-    left: calc(50% - 28px);
+    top: 16px;
+    left: 16px;
     width: 56px;
     height: 34px;
     background: rgb(0 0 0 / 20%);
@@ -252,10 +252,10 @@ onBeforeUnmount(() => {
       }
     }
     .menu {
-      top: 605.64px; // 721px * 0.84
-      left: 170.5px; // 391 * 0.5 - 25px
+      top: 16px; // 左上角
+      left: 16px;
       @media (min-width: 391px) {
-        left: calc(50% - 25px);
+        left: 16px;
       }
     }
     .f-ter {
@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
       width: 391px;
     }
     .menu {
-      left: 167.5px; // 391px * 0.5 - 28px
+      left: 16px; // 左上角
     }
     .f-ter {
       width: 391px;
