@@ -29,7 +29,7 @@
             : `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
         }"
       ></div>
-      <div class="panel-head" @mousedown.prevent="onPanelDragStart" @touchstart="onPanelDragStart">
+      <div class="panel-head">
         <div
           class="disc"
           :class="{ spinning: isPlaying }"
@@ -987,9 +987,7 @@ const savePos = () => {
   } catch {}
 };
 
-// 面板定位：面板是独立的 fixed 元素，根据悬浮球位置（pos）计算 bottom/right
-// 面板可被独立拖拽，拖拽产生的额外偏移记录在 panelShift 中（不移动悬浮球）
-const panelShift = reactive({ x: 0, y: 0 }); // 面板相对默认锚点的额外偏移（x 影响 right，y 影响 bottom）
+// 面板定位：面板是独立的 fixed 元素，只跟随悬浮球位置（pos）计算 bottom/right，不能手动拖拽
 // 面板用 transform 平移定位（GPU 合成，不触发 layout/paint），拖球时实时跟随不卡顿
 const panelStyle = computed(() => {
   const vw = window.innerWidth;
@@ -998,9 +996,6 @@ const panelStyle = computed(() => {
   // 面板默认锚点：右下角紧贴悬浮球左上角外侧
   let right = vw - pos.x + GAP;
   let bottom = vh - pos.y + GAP;
-  // 叠加面板手动拖拽偏移：shift.x 为正表示面板向左移（right 增大），shift.y 为正表示面板向上移（bottom 增大）
-  right += panelShift.x;
-  bottom += panelShift.y;
   // 保证面板完整落在可见区域内
   const maxRight = vw - 10 - 300;
   right = Math.min(Math.max(right, 10), maxRight);
@@ -1073,41 +1068,6 @@ const onDragEnd = () => {
   pos.x = Math.min(Math.max(pos.x, 8), vw - FAB_SIZE - 8);
   pos.y = Math.min(Math.max(pos.y, 8), vh - FAB_SIZE - 8);
   savePos();
-};
-
-// 面板头部拖拽（面板展开时拖动面板自身，独立于悬浮球）
-let panelDragging = false;
-let panelStartX = 0;
-let panelStartY = 0;
-let panelStartShiftX = 0;
-let panelStartShiftY = 0;
-
-const onPanelDragStart = (e) => {
-  if (e.target.closest(".panel-close")) return;
-  if (e.button !== undefined && e.button !== 0) return;
-  panelDragging = true;
-  isDragging.value = true;
-  const p = getPoint(e);
-  panelStartX = p.x;
-  panelStartY = p.y;
-  panelStartShiftX = panelShift.x;
-  panelStartShiftY = panelShift.y;
-};
-
-const onPanelDragMove = (e) => {
-  if (!panelDragging) return;
-  const p = getPoint(e);
-  const dx = p.x - panelStartX;
-  const dy = p.y - panelStartY;
-  // 向右拖 dx>0 → 面板右移 → right 减小 → shift.x 减小
-  // 向上拖 dy<0 → 面板上移 → bottom 增大 → shift.y 增大
-  panelShift.x = panelStartShiftX - dx;
-  panelShift.y = panelStartShiftY - dy;
-};
-
-const onPanelDragEnd = () => {
-  panelDragging = false;
-  isDragging.value = false;
 };
 
 const onFabClick = () => {
@@ -1339,14 +1299,12 @@ onBeforeUnmount(() => {
   audio.src = "";
 });
 
-// 统一分发：面板拖拽优先，否则走悬浮球拖拽
+// 统一分发：仅悬浮球拖拽
 const onMove = (e) => {
-  if (panelDragging) onPanelDragMove(e);
-  else onDragMove(e);
+  onDragMove(e);
 };
 const onUp = () => {
-  if (panelDragging) onPanelDragEnd();
-  else onDragEnd();
+  onDragEnd();
 };
 
 window.addEventListener("mousemove", onMove);
@@ -1450,12 +1408,8 @@ window.addEventListener("touchend", onUp);
   display: flex;
   align-items: center;
   gap: 12px;
-  cursor: grab;
-  touch-action: none;
+  cursor: default;
   user-select: none;
-  &:active {
-    cursor: grabbing;
-  }
 }
 
 .disc {
