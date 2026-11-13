@@ -2,7 +2,7 @@
   <!-- 基本信息 -->
   <div class="message">
     <!-- Logo -->
-    <div class="logo" @click="handleLogoClick">
+    <div class="logo" @click="handleLogoClick" title="点击查看生命状态">
       <img class="logo-img" :src="siteLogo" alt="logo" />
       <div :class="{ name: true, 'text-hidden': true, long: siteName.length >= 6 }">
         <span class="bg">{{ siteName }}</span>
@@ -130,6 +130,9 @@ const fetchStatus = async () => {
   return null;
 };
 
+// 防止快速双击/连点导致的异步竞态：标记一次"打开生命状态"的进行状态
+let openingStatus = false;
+
 const handleLogoClick = async () => {
   // 当前正显示生命状态时，点击则关闭盒子
   if (store.boxOpenState && store.boxContentType === "status") {
@@ -142,8 +145,16 @@ const handleLogoClick = async () => {
     return;
   }
 
-  // 盒子未打开：获取生命状态 JSON 并展示
-  const data = await fetchStatus();
+  // 盒子未打开，且已有一次"打开生命状态"正在进行，忽略本次点击（防连点竞态）
+  if (openingStatus) return;
+  openingStatus = true;
+  let data = null;
+  try {
+    // 盒子未打开：获取生命状态 JSON 并展示
+    data = await fetchStatus();
+  } finally {
+    openingStatus = false;
+  }
   if (!data) return; // 完全获取不到时静默不展示
 
   store.statusData = data;
@@ -167,6 +178,15 @@ const handleLogoClick = async () => {
     align-items: center;
     animation: fade 0.5s;
     max-width: 460px;
+    cursor: pointer;
+    transform: scale(1);
+    transition: transform 0.3s;
+    &:hover {
+      transform: scale(1.02);
+    }
+    &:active {
+      transform: scale(0.98);
+    }
     .logo-img {
       border-radius: 50%;
       width: 120px;

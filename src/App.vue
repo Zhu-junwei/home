@@ -93,7 +93,10 @@ const onBoxBeforeLeave = () => {
 };
 
 const onBoxAfterLeave = () => {
-  store.boxContentType = "capsule";
+  // 关闭动画结束才重置类型；若动画期间盒子又被重新打开，则不覆盖当前内容类型
+  if (!store.boxOpenState) {
+    store.boxContentType = "capsule";
+  }
   store.calendarFocusYear = null;
   boxLeaving.value = false;
   boxLeavingIsCalendar.value = false;
