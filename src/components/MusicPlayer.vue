@@ -49,7 +49,14 @@
       </div>
 
       <div class="panel-progress">
-        <div class="progress-bar" @click="seek">
+        <div
+          class="progress-bar"
+          @click="seek"
+          @pointerdown="onSeekStart"
+          @pointermove="onSeekMove"
+          @pointerup="onSeekEnd"
+          @pointercancel="onSeekEnd"
+        >
           <div class="progress-fill" :style="{ width: progress + '%' }"></div>
           <div class="progress-thumb" :style="{ left: progress + '%' }"></div>
         </div>
@@ -1147,7 +1154,32 @@ const prev = () => {
 const seek = (e) => {
   if (!duration.value) return;
   const rect = e.currentTarget.getBoundingClientRect();
-  const ratio = (e.clientX - rect.left) / rect.width;
+  let ratio = (e.clientX - rect.left) / rect.width;
+  ratio = Math.min(Math.max(ratio, 0), 1);
+  audio.currentTime = ratio * duration.value;
+};
+
+// 进度条拖动（支持鼠标 + 触摸）：pointerdown 开始拖动并实时 seek，pointerup 结束
+let seeking = false;
+const onSeekStart = (e) => {
+  if (!duration.value) return;
+  seeking = true;
+  // 捕获指针，确保拖动到进度条外也能持续响应
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  applySeek(e);
+};
+const onSeekMove = (e) => {
+  if (!seeking) return;
+  applySeek(e);
+};
+const onSeekEnd = () => {
+  seeking = false;
+};
+const applySeek = (e) => {
+  if (!duration.value) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  let ratio = (e.clientX - rect.left) / rect.width;
+  ratio = Math.min(Math.max(ratio, 0), 1);
   audio.currentTime = ratio * duration.value;
 };
 
@@ -1478,6 +1510,16 @@ window.addEventListener("touchend", onUp);
   background: rgb(255 255 255 / 14%);
   border-radius: 3px;
   cursor: pointer;
+  // 扩大触摸命中区域（视觉仍是 4px，但上下各扩展 10px 便于手指点按/拖动）
+  touch-action: none;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -10px;
+    bottom: -10px;
+  }
 }
 
 .progress-fill {
