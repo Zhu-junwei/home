@@ -39,7 +39,7 @@
           <img v-if="coverUrl" class="disc-cover" :src="coverUrl" alt="" />
           <component v-else :is="MusicCd" size="26" />
         </div>
-        <div class="track-info">
+        <div class="track-info" title="点击定位到播放列表中的当前歌曲" @click="locateCurrentInList">
           <div class="track-name" :title="current.name">{{ current.name }}</div>
           <div class="track-desc">{{ current.artist || "本地音乐" }}</div>
         </div>
@@ -109,7 +109,7 @@
       </div>
 
       <!-- 播放列表 -->
-      <div v-show="listOpen" class="playlist">
+      <div v-show="listOpen" ref="playlistEl" class="playlist">
         <div
           v-for="(song, i) in playlist"
           :key="song.src"
@@ -218,6 +218,7 @@ const getNextIndex = (current = currentIndex.value) => {
 
 const panelOpen = ref(false);
 const listOpen = ref(false);
+const playlistEl = ref(null); // 播放列表 DOM，用于定位滚动
 const isPlaying = ref(false);
 const currentIndex = ref(0);
 const currentTime = ref(0);
@@ -1119,6 +1120,18 @@ const playAt = (index) => {
   isPlaying.value = true;
 };
 
+// 点击面板顶部歌曲信息：定位到播放列表中的当前歌曲（列表未展示则先展开）
+const locateCurrentInList = async () => {
+  if (!listOpen.value) listOpen.value = true;
+  await nextTick();
+  const el = playlistEl.value;
+  if (!el) return;
+  const activeItem = el.querySelector(".playlist-item.active");
+  if (activeItem) {
+    activeItem.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+};
+
 const togglePlay = () => {
   if (!audio.src) {
     load(currentIndex.value);
@@ -1473,6 +1486,7 @@ window.addEventListener("touchend", onUp);
 .track-info {
   flex: 1;
   min-width: 0;
+  cursor: pointer;
 }
 
 .track-name {
