@@ -890,14 +890,23 @@ const getDefaultPos = () => {
   return { x: 16, y: window.innerHeight / 2 - FAB_SIZE / 2 };
 };
 const loadPos = () => {
+  let p = null;
   try {
     const raw = localStorage.getItem(POS_KEY);
     if (raw) {
-      const p = JSON.parse(raw);
-      if (typeof p.x === "number" && typeof p.y === "number") return p;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.x === "number" && typeof parsed.y === "number") p = parsed;
     }
   } catch {}
-  return getDefaultPos();
+  if (!p) p = getDefaultPos();
+  // 恢复后立即夹紧到当前窗口内，避免上次窗口更大时保存的位置落在浏览器外
+  if (typeof window !== "undefined") {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    p.x = Math.min(Math.max(p.x, 8), vw - FAB_SIZE - 8);
+    p.y = Math.min(Math.max(p.y, 8), vh - FAB_SIZE - 8);
+  }
+  return p;
 };
 const pos = reactive(loadPos());
 const fabEl = ref(null);
@@ -1221,6 +1230,11 @@ onMounted(async () => {
       isPlaying.value = true;
     }
   }
+
+  // 窗口尺寸变化时，把悬浮球夹紧回可见区域（防止窗口变小后球跑到浏览器外无法操作）
+  const onResize = () => clampPos();
+  window.addEventListener("resize", onResize);
+  resizeCleanup = onResize;
 });
 
 // 组件开关关闭时停止播放
@@ -1231,7 +1245,11 @@ watch(musicEnabled, (val) => {
   }
 });
 
+// resize 监听引用，卸载时移除
+let resizeCleanup = null;
+
 onBeforeUnmount(() => {
+  if (resizeCleanup) window.removeEventListener("resize", resizeCleanup);
   window.removeEventListener("mousemove", onMove);
   window.removeEventListener("mouseup", onUp);
   window.removeEventListener("touchmove", onMove);
@@ -1309,7 +1327,7 @@ window.addEventListener("touchend", onUp);
   z-index: 49;
   width: 300px;
   border-radius: 16px;
-  background: rgb(20 20 24 / 78%);
+  background: rgb(0 0 0 / 25%);
   backdrop-filter: blur(16px);
   box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
   padding: 14px 16px;
@@ -1322,7 +1340,7 @@ window.addEventListener("touchend", onUp);
    封面背景层保留但去掉 blur（由内联 filter 控制），避免移动端拖动球时 GPU 重合成导致掉帧 */
 .player-panel.dragging {
   backdrop-filter: none;
-  background: rgb(20 20 24 / 92%);
+  background: rgb(0 0 0 / 40%);
   .disc.spinning {
     animation: none;
   }
