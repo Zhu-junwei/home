@@ -1,9 +1,9 @@
 import { defineStore } from "pinia";
 
 // 默认壁纸类型：0 默认壁纸，1 每日一图，2 随机风景，3 随机动漫
-const DEFAULT_COVER_TYPE = "3";
+const DEFAULT_COVER_TYPE = "0";
 // 本地持久化配置版本号：需要触发一次迁移时递增此值
-const PERSIST_VERSION = 1;
+const PERSIST_VERSION = 2;
 
 export const mainStore = defineStore("main", {
   state: () => {
