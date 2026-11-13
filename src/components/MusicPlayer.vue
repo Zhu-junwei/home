@@ -1488,13 +1488,13 @@ window.addEventListener("touchend", onUp);
     width: 46px;
     height: 46px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #ffd666, #ff9a3c);
-    color: #1a1a1a;
+    background: rgb(255 255 255 / 10%);
+    color: #fff;
     align-items: center;
     justify-content: center;
     &:hover {
-      color: #1a1a1a;
-      filter: brightness(1.08);
+      color: #ffd666;
+      background: rgb(255 255 255 / 18%);
     }
   }
 }
@@ -1545,9 +1545,15 @@ window.addEventListener("touchend", onUp);
 .mode-toggle {
   cursor: pointer;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
   color: #ffd666;
   &:hover {
     color: #fff;
+  }
+  .i-icon {
+    display: flex;
   }
 }
 
@@ -1557,7 +1563,7 @@ window.addEventListener("touchend", onUp);
   align-items: center;
   justify-content: center;
   width: 18px;
-  height: 18px;
+  height: 22px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -1576,8 +1582,14 @@ window.addEventListener("touchend", onUp);
 .playlist-toggle {
   cursor: pointer;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
   &:hover {
     color: #fff;
+  }
+  .i-icon {
+    display: flex;
   }
 }
 
