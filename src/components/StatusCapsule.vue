@@ -236,9 +236,7 @@ const onKeydown = (e) => {
 
       // 存活时：心形变红色并跳动
       &.heart-live {
-        svg path {
-          fill: #ff4d4f;
-        }
+        color: #ff4d4f;
 
         svg {
           animation: heart-beat 1s ease-in-out infinite;
