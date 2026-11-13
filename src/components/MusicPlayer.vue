@@ -1179,11 +1179,7 @@ const next = () => {
 };
 
 const prev = () => {
-  // 播放超过 3 秒则重播当前，否则切上一首
-  if (audio.currentTime > 3) {
-    audio.currentTime = 0;
-    return;
-  }
+  // 点"上一首"直接切到上一曲
   const prevIndex = (currentIndex.value - 1 + playlist.value.length) % playlist.value.length;
   load(prevIndex);
   isPlaying.value = true;
