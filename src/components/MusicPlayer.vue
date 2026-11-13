@@ -806,13 +806,83 @@ const loadCover = async (song) => {
   // 释放旧的 blob URL
   if (coverUrl.value) URL.revokeObjectURL(coverUrl.value);
   coverUrl.value = "";
-  // 注意：不重置 coverBgEnabled，保留用户的背景开关偏好；
-  // 显示背景由 coverBgEnabled && coverUrl 共同决定（没封面时自然不显示）
-  const cover = await extractCover(song.src);
+
+  const cover = await getCover(song);
   if (cover) {
     const blob = new Blob([cover.data], { type: cover.mime });
     coverUrl.value = URL.createObjectURL(blob);
   }
+};
+
+// ===== 封面缓存（IndexedDB）：避免每次切歌/刷新都重新解析音频头部 =====
+const COVER_DB_NAME = "music-player";
+const COVER_STORE = "covers";
+let coverDb = null;
+
+// 打开/初始化 IndexedDB
+const openCoverDb = () =>
+  new Promise((resolve, reject) => {
+    if (coverDb) return resolve(coverDb);
+    if (typeof indexedDB === "undefined") return reject(new Error("no indexedDB"));
+    const req = indexedDB.open(COVER_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(COVER_STORE)) {
+        db.createObjectStore(COVER_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      coverDb = req.result;
+      resolve(coverDb);
+    };
+    req.onerror = () => reject(req.error);
+  });
+
+// 读取封面缓存（返回 { mime, data: ArrayBuffer } 或 null）
+const readCoverCache = async (key) => {
+  try {
+    const db = await openCoverDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(COVER_STORE, "readonly");
+      const req = tx.objectStore(COVER_STORE).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+};
+
+// 写入封面缓存（key → { mime, data }）
+const writeCoverCache = async (key, mime, data) => {
+  try {
+    const db = await openCoverDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(COVER_STORE, "readwrite");
+      tx.objectStore(COVER_STORE).put({ mime, data }, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // 缓存失败静默忽略，不影响封面显示
+  }
+};
+
+// 获取封面：优先缓存，未命中则提取并缓存
+const getCover = async (song) => {
+  const key = song.name || song.src;
+  const cached = await readCoverCache(key);
+  if (cached && cached.data) return cached;
+  const extracted = await extractCover(song.src);
+  if (extracted && extracted.data) {
+    // data 为 Uint8Array，转成 ArrayBuffer 便于结构化克隆存储
+    const buf = extracted.data.buffer.slice(
+      extracted.data.byteOffset,
+      extracted.data.byteOffset + extracted.data.byteLength,
+    );
+    writeCoverCache(key, extracted.mime, buf);
+  }
+  return extracted;
 };
 
 // 切换封面作为面板背景

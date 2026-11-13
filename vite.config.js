@@ -133,6 +133,23 @@ export default defineConfig(({ mode }) => {
                 },
               },
             },
+            {
+              // 音频缓存：CacheFirst 优先命中缓存，避免重复拉取 mp3
+              urlPattern: /(.*?)\.(mp3|flac|m4a|aac|ogg|wav)/,
+              handler: "CacheFirst",
+              options: {
+                cacheName: "audio-cache-v1",
+                cacheableResponse: {
+                  // 音频播放使用 Range 请求（206 Partial Content），需同时缓存 206 响应
+                  statuses: [0, 200, 206],
+                },
+                rangeRequests: true,
+                expiration: {
+                  maxEntries: 50,
+                  maxAgeSeconds: 90 * 24 * 60 * 60,
+                },
+              },
+            },
           ],
         },
         manifest: {
