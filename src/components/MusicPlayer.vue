@@ -3,7 +3,7 @@
   <Teleport to="body">
     <!-- 悬浮播放按钮 -->
     <div
-      v-if="musicEnabled"
+      v-if="musicEnabled && musicFabVisible"
       ref="fabEl"
       class="player-fab"
       :class="{ playing: isPlaying, dragging: isDragging }"
@@ -178,6 +178,7 @@ const {
   musicMode,
   musicAutoPlay,
   musicEnabled,
+  musicFabVisible,
   lyricsEnabled,
   musicCoverBlur,
   musicCoverBrightness,
@@ -1243,6 +1244,11 @@ watch(musicEnabled, (val) => {
     audio.pause();
     isPlaying.value = false;
   }
+});
+
+// 隐藏悬浮球时同步收起面板，避免面板残留（不影响播放）
+watch(musicFabVisible, (val) => {
+  if (!val) panelOpen.value = false;
 });
 
 // resize 监听引用，卸载时移除

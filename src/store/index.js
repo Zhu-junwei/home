@@ -24,6 +24,7 @@ export const mainStore = defineStore("main", {
       setOpenState: false, // 设置页面开启状态
       footerBlur: false, // 底栏模糊
       musicEnabled: true, // 音乐组件开关
+      musicFabVisible: true, // 悬浮球显示开关（隐藏悬浮球但不影响播放）
       musicAutoPlay: false, // 音乐自动播放
       musicMode: "order", // 播放模式：order 列表循环 / single 单曲循环 / random 随机
       lyricsEnabled: true, // 歌词显示开关
@@ -68,6 +69,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicFabVisible", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness"],
   },
 });

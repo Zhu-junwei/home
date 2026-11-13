@@ -57,6 +57,20 @@
           />
         </span>
       </button>
+      <button
+        v-if="store.musicEnabled"
+        type="button"
+        :class="['action-btn', 'music-btn', { active: store.musicFabVisible }]"
+        :title="store.musicFabVisible ? '隐藏音乐悬浮球' : '显示音乐悬浮球'"
+        :aria-label="store.musicFabVisible ? '隐藏音乐悬浮球' : '显示音乐悬浮球'"
+        :aria-pressed="store.musicFabVisible"
+        @click.stop="toggleMusicFab"
+      >
+        <span class="action-icon music-icon">
+          <Music theme="outline" size="16" fill="currentColor" />
+          <span class="music-slash" aria-hidden="true"></span>
+        </span>
+      </button>
     </div>
   </Teleport>
 </template>
@@ -71,6 +85,7 @@ import FullScreen from "@icon-park/vue-next/es/icons/FullScreen";
 import OffScreen from "@icon-park/vue-next/es/icons/OffScreen";
 import Eyes from "@icon-park/vue-next/es/icons/Eyes";
 import PreviewCloseOne from "@icon-park/vue-next/es/icons/PreviewCloseOne";
+import Music from "@icon-park/vue-next/es/icons/Music";
 import { ElMessage } from "element-plus/es/components/message/index";
 
 defineProps({
@@ -102,6 +117,11 @@ const { isFullscreen, toggleFullscreen, setupFullscreenListener, cleanupFullscre
 
 const togglePreview = () => {
   store.backgroundPreviewMode = !store.backgroundPreviewMode;
+};
+
+// 切换音乐悬浮球显隐（不影响播放）
+const toggleMusicFab = () => {
+  store.musicFabVisible = !store.musicFabVisible;
 };
 
 onMounted(() => {
@@ -190,6 +210,43 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     transform-origin: center;
+  }
+
+  // 音乐悬浮球开关：图标叠加一道斜杠；显示悬浮球时亮起、斜杠淡化，隐藏时斜杠明显
+  .music-icon {
+    position: relative;
+  }
+
+  .music-slash {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 1.5px;
+    background: currentColor;
+    border-radius: 1px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    transition: opacity 0.2s ease;
+  }
+
+  // 隐藏悬浮球（未激活）：略暗，斜杠明显，表示"熄灭"
+  .action-btn.music-btn:not(.active) {
+    color: rgb(255 255 255 / 20%);
+    opacity: 0.32;
+  }
+
+  // 显示悬浮球（激活）：与旁边图标一致的默认灰色，斜杠淡化表示"开启"，hover 时才变亮
+  .action-btn.music-btn.active {
+    .music-slash {
+      opacity: 0.3;
+    }
+  }
+
+  // 音乐按钮 hover：同样变白、加背景（覆盖 :not(.active) 的默认暗色）
+  .action-btn.music-btn:hover {
+    background-color: rgb(0 0 0 / 52%);
+    color: #fff;
+    opacity: 1;
   }
 
   .action-icon.spinning {
