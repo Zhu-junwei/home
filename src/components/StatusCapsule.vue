@@ -7,6 +7,7 @@
       <heartbeat
         theme="two-tone"
         size="24"
+        :fill="heartFill"
         :class="{ 'heart-live': data && data.status === 'alive' }"
       />
       <span>生命状态</span>
@@ -110,6 +111,13 @@ const statusColor = computed(() => {
   if (!data.value) return "#efefef";
   return data.value.status === "alive" ? "#67c23a" : "#f56c6c";
 });
+
+// 心形图标颜色：存活红色，已故保持默认灰
+const heartFill = computed(() =>
+  data.value && data.value.status === "alive"
+    ? ["#ff4d4f", "#ff4d4f"]
+    : ["#333", "#2f88ff"]
+);
 
 // 存活时：剩余时间占比，随上次签到后时间流逝从 100% 递减
 // 用「当前时间」作为响应式依赖，每分钟更新一次（不做秒级实时跳动）
@@ -234,11 +242,9 @@ const onKeydown = (e) => {
       align-items: center;
       margin-right: 6px;
 
-      // 存活时：心形变红色并跳动
+      // 存活时：心形跳动
       &.heart-live {
-        color: #ff4d4f;
-
-        svg {
+        :deep(svg) {
           animation: heart-beat 1s ease-in-out infinite;
           transform-origin: center;
         }
