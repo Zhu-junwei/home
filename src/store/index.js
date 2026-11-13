@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 // 默认壁纸类型：0 默认壁纸，1 每日一图，2 随机风景，3 随机动漫
 const DEFAULT_COVER_TYPE = "0";
 // 本地持久化配置版本号：需要触发一次迁移时递增此值
-const PERSIST_VERSION = 2;
+const PERSIST_VERSION = 3;
 
 export const mainStore = defineStore("main", {
   state: () => {
@@ -28,7 +28,7 @@ export const mainStore = defineStore("main", {
       musicAutoPlay: false, // 音乐自动播放
       musicMode: "order", // 播放模式：order 列表循环 / single 单曲循环 / random 随机
       lyricsEnabled: true, // 歌词显示开关
-      musicCoverBlur: 2, // 封面背景模糊度（px，0~20）
+      musicCoverBlur: 0, // 封面背景模糊度（px，0~20）
       musicCoverBrightness: 0.55, // 封面背景亮度（0.3~1.5）
       // 歌词共享状态（不持久化）：由 MusicPlayer 更新，Lyrics 组件订阅显示
       musicNow: {
@@ -63,6 +63,7 @@ export const mainStore = defineStore("main", {
     runPersistMigration() {
       if (this.persistVersion >= PERSIST_VERSION) return;
       this.coverType = DEFAULT_COVER_TYPE;
+      this.musicCoverBlur = 0; // 默认封面模糊度改为 0
       this.persistVersion = PERSIST_VERSION;
     },
   },
