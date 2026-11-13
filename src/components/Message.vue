@@ -65,7 +65,7 @@ const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main
 const LOCAL_STATUS_URL = "/status.json"; // 项目内置兜底数据
 const CACHE_KEY = "status-json-cache";
 const CACHE_TIME_KEY = "status-json-cache-time";
-const CACHE_TTL = 10 * 60 * 1000; // 10 分钟
+const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
 
 // 校验数据是否为有效的 status 对象
 const isValidStatus = (data) =>
@@ -93,9 +93,9 @@ const writeCache = (data) => {
   } catch {}
 };
 
-// 获取状态数据：优先本地缓存（10 分钟内），其次远程，最后项目内置兜底
+// 获取状态数据：优先本地缓存（1 分钟内），其次远程，最后项目内置兜底
 const fetchStatus = async () => {
-  // 1. 读本地缓存，未超过 10 分钟则直接返回
+  // 1. 读本地缓存，未超过 1 分钟则直接返回
   const cached = readCache();
   if (cached && Date.now() - cached.time < CACHE_TTL) {
     return cached.data;
