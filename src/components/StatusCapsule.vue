@@ -4,7 +4,11 @@
       <div class="avatar" @click="openPreview" title="点击查看大图">
         <img :src="avatarUrl" alt="头像" />
       </div>
-      <heartbeat theme="two-tone" size="24" />
+      <heartbeat
+        theme="two-tone"
+        size="24"
+        :class="{ 'heart-live': data && data.status === 'alive' }"
+      />
       <span>生命状态</span>
     </div>
     <div v-if="data" class="all-status">
@@ -229,6 +233,37 @@ const onKeydown = (e) => {
       justify-content: center;
       align-items: center;
       margin-right: 6px;
+
+      // 存活时：心形变红色并跳动
+      &.heart-live {
+        svg path {
+          fill: #ff4d4f;
+        }
+
+        svg {
+          animation: heart-beat 1s ease-in-out infinite;
+          transform-origin: center;
+        }
+      }
+    }
+  }
+
+  @keyframes heart-beat {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    14% {
+      transform: scale(1.25);
+    }
+    28% {
+      transform: scale(1);
+    }
+    42% {
+      transform: scale(1.25);
+    }
+    70% {
+      transform: scale(1);
     }
   }
 
