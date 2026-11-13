@@ -9,13 +9,15 @@
           class="lyrics-line"
           :class="{ active: line.index === lyricIndex }"
         >
-          {{ line.text }}
+          <div class="lyrics-main">{{ line.text }}</div>
+          <div v-if="line.translation" class="lyrics-trans">{{ line.translation }}</div>
         </div>
       </div>
       <!-- 无时间轴歌词：平铺显示 -->
       <div v-else-if="hasPlainLyrics" class="lyrics-plain">
         <div v-for="(line, i) in lyrics" :key="i" class="lyrics-line plain">
-          {{ line.text }}
+          <div class="lyrics-main">{{ line.text }}</div>
+          <div v-if="line.translation" class="lyrics-trans">{{ line.translation }}</div>
         </div>
       </div>
       <div v-else class="lyrics-empty">暂无歌词</div>
@@ -48,7 +50,7 @@ const visibleLines = computed(() => {
   const result = [];
   for (let i = idx - 1; i <= idx + 1; i++) {
     if (i >= 0 && i < all.length) {
-      result.push({ index: i, text: all[i].text });
+      result.push({ index: i, text: all[i].text, translation: all[i].translation });
     }
   }
   return result;
@@ -82,6 +84,10 @@ const visibleLines = computed(() => {
   }
 
   .lyrics-line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
     min-height: 30px;
     line-height: 30px;
     font-size: 15px;
@@ -92,11 +98,45 @@ const visibleLines = computed(() => {
     text-overflow: ellipsis;
     max-width: 100%;
 
+    .lyrics-main {
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: inherit;
+      transition: color 0.3s, font-size 0.3s, text-shadow 0.3s;
+    }
+
+    .lyrics-trans {
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12px;
+      line-height: 18px;
+      color: rgb(255 255 255 / 38%);
+      transition: color 0.3s, font-size 0.3s, text-shadow 0.3s;
+    }
+
     &.active {
       color: #ffd666;
       font-size: 18px;
       font-weight: 600;
       text-shadow: 0 0 12px rgb(255 214 102 / 60%);
+
+      .lyrics-main {
+        color: #ffd666;
+        font-size: 18px;
+        font-weight: 600;
+        text-shadow: 0 0 12px rgb(255 214 102 / 60%);
+      }
+
+      .lyrics-trans {
+        font-size: 14px;
+        font-weight: 600;
+        color: #ffd666;
+        text-shadow: 0 0 12px rgb(255 214 102 / 60%);
+      }
     }
 
     &.plain {

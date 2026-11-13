@@ -255,12 +255,31 @@ const parseLrc = (lrcText) => {
     if (times.length === 0) continue;
     const text = line.replace(timeTag, "").trim();
     if (!text) continue;
+    // 双语歌词识别：原文 / 译文（如 "英文 / 中文"）
+    // 用 "/" 或 "／"（全角）分隔时，拆分为 text（原文）和 translation（译文）
+    const { text: main, translation } = splitBilingual(text);
     for (const t of times) {
-      lines.push({ time: t + offset / 1000, text });
+      const item = { time: t + offset / 1000, text: main };
+      if (translation) item.translation = translation;
+      lines.push(item);
     }
   }
   lines.sort((a, b) => a.time - b.time);
   return lines;
+};
+
+// 识别双语歌词（原文 / 译文），返回 { text, translation }
+// 支持 "/"、"／"（全角）作为分隔符，要求两侧都是非空且有实际内容
+const splitBilingual = (text) => {
+  // 匹配分隔符：半角 "/" 或全角 "／"，前后允许空白
+  const m = text.match(/^(.*?)\s*[\/／]\s*(.*)$/);
+  if (!m) return { text, translation: "" };
+  const left = m[1].trim();
+  const right = m[2].trim();
+  // 两侧均非空才视为双语；否则保留原文（避免误拆 "A/C"、"2024/1/1" 等）
+  if (!left || !right) return { text, translation: "" };
+  // 若右侧还包含多个 "/"，说明可能是多个翻译或路径类内容，仅拆第一个分隔符
+  return { text: left, translation: right };
 };
 
 // 从音频文件内嵌标签中提取歌词
@@ -364,6 +383,7 @@ const extractMp3Lyrics = async (url) => {
       return null;
     }
     const flags = headBuf[5];
+    const majorVersion = headBuf[3];
     const size =
       ((headBuf[6] & 0x7f) << 21) |
       ((headBuf[7] & 0x7f) << 14) |
@@ -395,11 +415,7 @@ const extractMp3Lyrics = async (url) => {
       }
       const id = String.fromCharCode(frameHead[0], frameHead[1], frameHead[2], frameHead[3]);
       if (id === "\0\0\0\0" || id.charCodeAt(0) === 0) break;
-      const frameSize =
-        (frameHead[4] << 24) |
-        (frameHead[5] << 16) |
-        (frameHead[6] << 8) |
-        frameHead[7];
+      const frameSize = readFrameSize(frameHead.slice(4, 8), majorVersion);
       if (frameSize <= 0 || pos + 10 + frameSize > tagEnd) break;
 
       // USLT 帧（标准歌词）或 TXXX 帧（自定义帧，ffmpeg 转 FLAC→MP3 时歌词会放这里）
@@ -568,6 +584,14 @@ const decodeUtf16 = (bytes, byteOrder) => {
 };
 
 // ===== 封面提取 =====
+// 读取 ID3v2 帧大小：v2.4 使用 syncsafe（每字节高位置 0），v2.3 及以下用普通大端
+const readFrameSize = (head, majorVersion) => {
+  if (majorVersion >= 4) {
+    return ((head[0] & 0x7f) << 21) | ((head[1] & 0x7f) << 14) | ((head[2] & 0x7f) << 7) | (head[3] & 0x7f);
+  }
+  return (head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3];
+};
+
 // 从音频文件提取内嵌封面，返回 { mime, data: Uint8Array } 或 null
 const extractCover = async (url) => {
   try {
@@ -599,6 +623,7 @@ const extractMp3Cover = async (url) => {
       return null;
     }
     const flags = headBuf[5];
+    const majorVersion = headBuf[3];
     const size =
       ((headBuf[6] & 0x7f) << 21) |
       ((headBuf[7] & 0x7f) << 14) |
@@ -626,11 +651,7 @@ const extractMp3Cover = async (url) => {
       }
       const id = String.fromCharCode(frameHead[0], frameHead[1], frameHead[2], frameHead[3]);
       if (id === "\0\0\0\0" || id.charCodeAt(0) === 0) break;
-      const frameSize =
-        (frameHead[4] << 24) |
-        (frameHead[5] << 16) |
-        (frameHead[6] << 8) |
-        frameHead[7];
+      const frameSize = readFrameSize(frameHead.slice(4, 8), majorVersion);
       if (frameSize <= 0 || pos + 10 + frameSize > tagEnd) break;
       if (id === "APIC") {
         const bodyRes = await fetch(url, {
@@ -834,7 +855,12 @@ const loadLyrics = async (song) => {
         .split(/\r?\n/)
         .map((t) => t.trim())
         .filter(Boolean)
-        .map((text) => ({ time: -1, text }));
+        .map((text) => {
+          const { text: main, translation } = splitBilingual(text);
+          const item = { time: -1, text: main };
+          if (translation) item.translation = translation;
+          return item;
+        });
       if (plain.length > 0) musicNow.lyrics = plain;
     }
   }
