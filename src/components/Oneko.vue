@@ -329,30 +329,44 @@ function idle() {
   idleTime += 1;
 
   // 待机动画触发：待机约 3 秒（30 帧）后才有概率触发，
-  // 概率提升到约 1.5%/帧，让「睡觉/挠痒」能自然出现，而不会频繁乱切
+  // 概率约 1.5%/帧，让「入睡前奏/挠痒」能自然出现，而不会频繁乱切
   if (
     idleTime > 30 &&
     Math.floor(Math.random() * 66) === 0 &&
     idleAnimation == null
   ) {
-    const availableIdleAnimations = ["sleeping", "scratchSelf"];
+    // 待机动画候选：入睡前奏（ear→scratchSelf→tired→sleeping）或单纯挠痒
+    const availableIdleAnimations = ["sleep", "scratchSelf"];
     if (nekoPosX < 32) availableIdleAnimations.push("scratchWallW");
     if (nekoPosY < 32) availableIdleAnimations.push("scratchWallN");
     if (nekoPosX > window.innerWidth - 32) availableIdleAnimations.push("scratchWallE");
     if (nekoPosY > window.innerHeight - 32) availableIdleAnimations.push("scratchWallS");
-    // 待机越久越倾向于入睡：idleTime 超过约 6 秒（60 帧）时，sleeping 权重翻倍，
-    // 让宠物放着不动一段时间后更自然地睡着
-    if (idleTime > 60) availableIdleAnimations.push("sleeping");
+    // 待机越久越倾向于入睡：idleTime 超过约 6 秒（60 帧）时，入睡权重翻倍
+    if (idleTime > 60) availableIdleAnimations.push("sleep");
     idleAnimation =
       availableIdleAnimations[Math.floor(Math.random() * availableIdleAnimations.length)];
   }
 
   switch (idleAnimation) {
-    case "sleeping":
-      // 精简入睡动画：直接进入睡眠帧循环，跳过 ear/scratchSelf/tired 那段
-      // 多朝向前奏帧，避免「上下左右乱播放」的抖动
-      setSprite("sleeping", Math.floor(idleAnimationFrame / 4));
-      if (idleAnimationFrame > 500) resetIdleAnimation();
+    // 入睡前奏：动耳朵 → 挠痒 → 打瞌睡 → 睡着
+    case "sleep":
+      if (idleAnimationFrame < 10) {
+        // 阶段 1：动耳朵（ear 有 2 帧，每帧停留约 5 帧，约 0.5 秒）
+        setSprite("ear", Math.floor(idleAnimationFrame / 5));
+      } else if (idleAnimationFrame < 30) {
+        // 阶段 2：挠痒（scratchSelf 有 3 帧，循环）
+        setSprite("scratchSelf", idleAnimationFrame - 10);
+      } else if (idleAnimationFrame < 45) {
+        // 阶段 3：打瞌睡（tired 单帧，停顿约 1.5 秒）
+        setSprite("tired", 0);
+      } else if (idleAnimationFrame < 120) {
+        // 阶段 4：睡着（sleeping 有 2 帧，每帧停留约 4 帧，呼吸感）
+        setSprite("sleeping", Math.floor((idleAnimationFrame - 45) / 4));
+      } else {
+        // 睡够约 7.5 秒后自然醒来
+        resetIdleAnimation();
+        return;
+      }
       break;
     case "scratchWallN":
     case "scratchWallS":
@@ -593,9 +607,9 @@ function getSelfTalkPool() {
   return selfTalkCommon.concat(selfTalkByType[typeKey()] || []);
 }
 
-// 判断猫当前是否在睡觉（睡觉时不自动说话）
+// 判断猫当前是否在睡觉/入睡前奏（这段时间不自动说话）
 function isSleeping() {
-  return idleAnimation === "sleeping";
+  return idleAnimation === "sleep";
 }
 
 // 忌日（死亡纪念日）的缅怀话术，语气温柔克制
