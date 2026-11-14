@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="setting">
     <ElCollapse class="collapse" v-model="activeName" accordion>
       <ElCollapseItem title="个性壁纸" name="1">
@@ -52,6 +52,15 @@
       </ElCollapseItem>
       <ElCollapseItem title="宠物设置" name="4">
         <div class="item">
+          <span class="text">宠物开关</span>
+          <ElSwitch
+            v-model="onekoEnabled"
+            inline-prompt
+            :active-icon="CheckSmall"
+            :inactive-icon="CloseSmall"
+          />
+        </div>
+        <div class="item">
           <span class="text">宠物形象</span>
           <ElRadioGroup v-model="onekoType" text-color="#ffffff">
             <ElRadio value="sakura" size="large" border>樱花猫</ElRadio>
@@ -92,6 +101,7 @@ const {
   musicCoverBlur,
   musicCoverBrightness,
   onekoType,
+  onekoEnabled,
 } = storeToRefs(store);
 const activeName = ref("1");
 </script>

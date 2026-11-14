@@ -58,13 +58,12 @@
         </span>
       </button>
       <button
-        v-if="store.musicEnabled"
         type="button"
-        :class="['action-btn', 'music-btn', { active: store.musicFabVisible }]"
-        :title="store.musicFabVisible ? '隐藏音乐悬浮球' : '显示音乐悬浮球'"
-        :aria-label="store.musicFabVisible ? '隐藏音乐悬浮球' : '显示音乐悬浮球'"
-        :aria-pressed="store.musicFabVisible"
-        @click.stop="toggleMusicFab"
+        :class="['action-btn', 'music-btn', { active: store.musicEnabled }]"
+        :title="store.musicEnabled ? '关闭音乐组件' : '开启音乐组件'"
+        :aria-label="store.musicEnabled ? '关闭音乐组件' : '开启音乐组件'"
+        :aria-pressed="store.musicEnabled"
+        @click.stop="toggleMusic"
       >
         <span class="action-icon music-icon">
           <Music theme="outline" size="16" fill="currentColor" />
@@ -133,9 +132,9 @@ const togglePreview = () => {
   store.backgroundPreviewMode = !store.backgroundPreviewMode;
 };
 
-// 切换音乐悬浮球显隐（不影响播放）
-const toggleMusicFab = () => {
-  store.musicFabVisible = !store.musicFabVisible;
+// 切换音乐组件总开关（与全局设置「音乐组件」一致，关闭时停止播放并隐藏组件）
+const toggleMusic = () => {
+  store.musicEnabled = !store.musicEnabled;
 };
 
 // 切换宠物显示/隐藏

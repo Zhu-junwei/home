@@ -43,6 +43,8 @@ let frameCount = 0;
 let idleTime = 0;
 let idleAnimation = null;
 let idleAnimationFrame = 0;
+// 每次入睡时随机生成的「睡眠总时长」（帧数），睡满才自然醒，让睡眠时长随机且更久
+let sleepDuration = 0;
 let lastFrameTimestamp = 0;
 let rafId = null;
 // 是否正处于"待机"状态（带滞回，避免在距离临界点反复横跳）
@@ -270,10 +272,6 @@ const spriteSets = {
     [-4, 0],
     [-4, -1],
   ],
-  ear: [
-    [-3, -3],
-    [-7, 0],
-  ],
   tired: [[-3, -2]],
   sleeping: [
     [-2, 0],
@@ -345,25 +343,26 @@ function idle() {
     if (idleTime > 60) availableIdleAnimations.push("sleep");
     idleAnimation =
       availableIdleAnimations[Math.floor(Math.random() * availableIdleAnimations.length)];
+    // 若选中入睡，则随机生成本次睡眠总时长（打瞌睡 10 帧 + 睡觉 120~360 帧，约 12~36 秒）
+    // 每次入睡时长都不同，更自然
+    if (idleAnimation === "sleep") {
+      sleepDuration = 10 + 120 + Math.floor(Math.random() * 240);
+    }
   }
 
   switch (idleAnimation) {
-    // 入睡前奏：动耳朵 → 挠痒 → 打瞌睡 → 睡着
+    // 入睡前奏：打瞌睡 → 睡着。不再用「动耳朵/挠痒」拼凑前奏，
+    // 那两段会把猫从「正面蹲坐」直接切到「侧身挠痒」帧，横向跨越数格，
+    // 造成「左右滚动画面」的错觉。改为原版 oneko 的 tired → sleeping 流程。
     case "sleep":
       if (idleAnimationFrame < 10) {
-        // 阶段 1：动耳朵（ear 有 2 帧，每帧停留约 5 帧，约 0.5 秒）
-        setSprite("ear", Math.floor(idleAnimationFrame / 5));
-      } else if (idleAnimationFrame < 30) {
-        // 阶段 2：挠痒（scratchSelf 有 3 帧，循环）
-        setSprite("scratchSelf", idleAnimationFrame - 10);
-      } else if (idleAnimationFrame < 45) {
-        // 阶段 3：打瞌睡（tired 单帧，停顿约 1.5 秒）
+        // 阶段 1：打瞌睡（tired 单帧，停顿约 1 秒）
         setSprite("tired", 0);
-      } else if (idleAnimationFrame < 120) {
-        // 阶段 4：睡着（sleeping 有 2 帧，每帧停留约 4 帧，呼吸感）
-        setSprite("sleeping", Math.floor((idleAnimationFrame - 45) / 4));
+      } else if (idleAnimationFrame < sleepDuration) {
+        // 阶段 2：睡着（sleeping 2 帧，每 3 帧切一次，自然的上下呼吸）
+        setSprite("sleeping", Math.floor((idleAnimationFrame - 10) / 3));
       } else {
-        // 睡够约 7.5 秒后自然醒来
+        // 睡够本次随机时长后自然醒来
         resetIdleAnimation();
         return;
       }
@@ -373,8 +372,9 @@ function idle() {
     case "scratchWallE":
     case "scratchWallW":
     case "scratchSelf":
-      setSprite(idleAnimation, idleAnimationFrame);
-      if (idleAnimationFrame > 9) resetIdleAnimation();
+      // 挠痒/抓墙动画：每 2 帧切一张（约 0.2 秒/帧），动作流畅不拖沓
+      setSprite(idleAnimation, Math.floor(idleAnimationFrame / 2));
+      if (idleAnimationFrame > 11) resetIdleAnimation();
       break;
     default:
       setSprite("idle", 0);
@@ -920,8 +920,11 @@ function frame() {
   const diffY = nekoPosY - mousePosY;
   const distance = Math.sqrt(diffX ** 2 + diffY ** 2);
 
-  // 计算当前是否贴边、以及贴的是哪面墙（鼠标仍在墙外侧方向才算"被墙挡住"）
-  const edgeMargin = 16;
+  // 计算当前是否贴边、以及贴的是哪面墙
+  // 猫中心最小到 16px（此时猫边缘正好贴墙），用 20px 的判定让猫真正贴到墙边
+  // （中心 16~20px，边缘离墙 0~4px）才触发抓墙；同时要求鼠标在墙外侧方向，
+  // 即「猫想追墙外的鼠标却被墙挡住」，这样离墙远时不抓、鼠标移回墙内猫就离开
+  const edgeMargin = 20;
   let atWall = null;
   if (nekoPosX <= edgeMargin && mousePosX < nekoPosX) atWall = "scratchWallW";
   else if (nekoPosX >= window.innerWidth - edgeMargin && mousePosX > nekoPosX) atWall = "scratchWallE";
@@ -935,7 +938,8 @@ function frame() {
       scratchWallAnim = atWall;
       scratchWallFrame = 0;
     }
-    setSprite(scratchWallAnim, scratchWallFrame);
+    // 抓墙 2 帧，每 4 帧切一张，避免每帧翻页造成滚动感
+    setSprite(scratchWallAnim, Math.floor(scratchWallFrame / 4));
     scratchWallFrame += 1;
     return;
   }
@@ -1058,7 +1062,10 @@ function onAnimationFrame(timestamp) {
 
 function onMouseMove(event) {
   // 鼠标在音乐播放面板（悬浮球 .player-fab / 面板 .player-panel）或右下角操作按钮区
-  // （.download-zone，含宠物开关/音乐开关等）上操作时，不更新鼠标位置，避免宠物跟着乱跑
+  // （.download-zone，含宠物开关/音乐开关等）上时，不更新鼠标位置 —— 避免操作面板时
+  // 宠物跟着面板上的鼠标乱跑。
+  // 注意：不再排除宠物本体（.oneko）—— 鼠标在宠物身上移动时照常更新 mousePos，
+  // 让宠物动画/追鼠标不受干扰；「点击计数」由独立的 click 事件负责，与移动无关。
   const target = event.target;
   if (target && target.closest) {
     if (
@@ -1073,6 +1080,29 @@ function onMouseMove(event) {
   mousePosY = event.clientY;
 }
 
+// 鼠标移出浏览器窗口时（relatedTarget 为空说明真的离开了窗口），
+// 把鼠标目标推到窗口外的方向，让猫能追到墙边并触发贴墙抓墙，
+// 而不是 mousePos 冻结在移出前的位置、猫停在半路到不了墙边
+function onMouseOut(event) {
+  if (event.relatedTarget) return; // 只是移动到子元素，不是离开窗口
+
+  const el = event.currentTarget;
+  const x = event.clientX;
+  const y = event.clientY;
+
+  // 判断从哪一面离开：clientX/Y 越界或贴近边缘，就把 mousePos 推向墙外
+  if (x <= 0) {
+    mousePosX = -40; // 左墙外
+  } else if (x >= (el.innerWidth || window.innerWidth)) {
+    mousePosX = (el.innerWidth || window.innerWidth) + 40; // 右墙外
+  }
+  if (y <= 0) {
+    mousePosY = -40; // 上墙外
+  } else if (y >= (el.innerHeight || window.innerHeight)) {
+    mousePosY = (el.innerHeight || window.innerHeight) + 40; // 下墙外
+  }
+}
+
 onMounted(() => {
   const el = nekoEl.value;
   nekoPosX = Math.random() * (window.innerWidth - 32) + 16;
@@ -1084,6 +1114,8 @@ onMounted(() => {
   el.style.top = `${nekoPosY - 16}px`;
 
   document.addEventListener("mousemove", onMouseMove);
+  // 鼠标移出窗口时也更新目标位置，让猫能追到墙边抓墙
+  document.addEventListener("mouseout", onMouseOut);
   rafId = window.requestAnimationFrame(onAnimationFrame);
 
   // 启动自动自言自语
@@ -1092,6 +1124,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("mousemove", onMouseMove);
+  document.removeEventListener("mouseout", onMouseOut);
   cancelAnimationFrame(rafId);
   // 清理自动说话定时器
   if (autoTalkTimerId) clearTimeout(autoTalkTimerId);
