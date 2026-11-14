@@ -17,7 +17,7 @@
     </div>
 
     <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
-    <div v-if="musicEnabled" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
+    <div v-if="musicEnabled" ref="panelEl" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
       <!-- 封面背景层：点击封面后启用，虚化铺满整个面板 -->
       <div
         v-if="coverBgEnabled && coverUrl"
@@ -989,6 +989,7 @@ const loadPos = () => {
 };
 const pos = reactive(loadPos());
 const fabEl = ref(null);
+const panelEl = ref(null);
 const savePos = () => {
   try {
     localStorage.setItem(POS_KEY, JSON.stringify({ x: pos.x, y: pos.y }));
@@ -1054,27 +1055,62 @@ const onDragStart = (e) => {
   isDragging.value = true;
 };
 
+// 拖拽期间直接把球和面板的 transform 写到 DOM，绕过 Vue 响应式渲染，
+// 用 requestAnimationFrame 合并高频 touchmove，避免移动端（尤其切歌后组件状态多）卡顿/慢
+let dragRaf = null;
+let pendingX = 0;
+let pendingY = 0;
+const applyDragTransform = () => {
+  dragRaf = null;
+  const fab = fabEl.value;
+  if (fab) fab.style.transform = `translate(${pendingX}px, ${pendingY}px)`;
+  const panel = panelEl.value;
+  if (panel) {
+    // 面板定位逻辑与 panelStyle 一致：贴球左上方
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const GAP = 6;
+    const right = vw - pendingX + GAP;
+    const bottom = vh - pendingY + GAP;
+    panel.style.transform = `translate(${-right}px, ${-bottom}px)`;
+  }
+};
+
 const onDragMove = (e) => {
   if (!dragging) return;
   const p = getPoint(e);
   lastDx = p.x - dragStartX;
   lastDy = p.y - dragStartY;
   if (Math.abs(lastDx) > 4 || Math.abs(lastDy) > 4) moved = true;
-  // 直接更新响应式 pos，由 Vue 管理 :style（球和面板 computed 自动同步，零延迟）
-  pos.x = startPosX + lastDx;
-  pos.y = startPosY + lastDy;
+  pendingX = startPosX + lastDx;
+  pendingY = startPosY + lastDy;
+  if (dragRaf == null) {
+    dragRaf = requestAnimationFrame(applyDragTransform);
+  }
 };
 
 const onDragEnd = () => {
   if (!dragging) return;
   dragging = false;
   isDragging.value = false;
+  if (dragRaf != null) {
+    cancelAnimationFrame(dragRaf);
+    dragRaf = null;
+  }
   // 夹紧边界（pos 为按钮左上角）
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  pos.x = Math.min(Math.max(pos.x, 8), vw - FAB_SIZE - 8);
-  pos.y = Math.min(Math.max(pos.y, 8), vh - FAB_SIZE - 8);
+  const fx = Math.min(Math.max(pendingX, 8), vw - FAB_SIZE - 8);
+  const fy = Math.min(Math.max(pendingY, 8), vh - FAB_SIZE - 8);
+  // 最终位置同步回响应式 pos（触发一次 Vue 更新），并持久化
+  pos.x = fx;
+  pos.y = fy;
   savePos();
+  // 拖拽结束，补一次进度同步，避免拖拽期间进度条「卡住」的观感
+  if (audio.src) {
+    currentTime.value = audio.currentTime;
+    syncLyric();
+  }
 };
 
 const onFabClick = () => {
@@ -1237,6 +1273,10 @@ const savePlayState = (name, time) => {
 
 // 音频事件
 audio.addEventListener("timeupdate", () => {
+  // 拖拽悬浮球期间，跳过 currentTime 响应式更新与歌词同步 ——
+  // 否则播放中的高频 timeupdate（每秒多次）持续触发进度条/歌词重渲染，
+  // 在移动端与拖拽的 touchmove 争抢主线程，切歌后（封面/歌词已加载，重渲染更重）拖动明显变慢
+  if (dragging) return;
   currentTime.value = audio.currentTime;
   syncLyric();
   // 每 2 秒节流保存一次播放进度（时间戳取整，避免频繁写 localStorage）
