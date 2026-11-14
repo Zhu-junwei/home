@@ -68,7 +68,6 @@ const changeBox = () => {
 
 // 点击 Logo：切换生命状态的显示/隐藏
 const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json";
-const LOCAL_STATUS_URL = "/status.json"; // 项目内置兜底数据
 const CACHE_KEY = "status-json-cache";
 const CACHE_TIME_KEY = "status-json-cache-time";
 const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
@@ -109,7 +108,7 @@ const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
   );
 };
 
-// 获取状态数据：优先远程最新，失败再回退本地缓存/内置兜底
+// 获取状态数据：优先远程最新，失败再回退本地缓存
 const fetchStatus = async () => {
   const cached = readCache();
 
@@ -134,15 +133,6 @@ const fetchStatus = async () => {
 
   // 3. 若有旧缓存（即使已过期），仍可兜底展示
   if (cached) return cached.data;
-
-  // 4. 无任何缓存：回退到项目内置的 status.json
-  try {
-    const res = await fetchWithTimeout(LOCAL_STATUS_URL);
-    if (res.ok) {
-      const data = await res.json();
-      if (isValidStatus(data)) return data;
-    }
-  } catch {}
 
   return null;
 };
