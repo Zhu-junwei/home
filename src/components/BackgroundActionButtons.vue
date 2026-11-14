@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <Teleport to="body">
     <div v-if="visible" :class="['download-zone', { 'fullscreen-mode': isFullscreen }]">
       <button type="button" class="action-btn" title="下载壁纸" aria-label="下载壁纸" @click.stop="$emit('download')">
@@ -71,6 +71,19 @@
           <span class="music-slash" aria-hidden="true"></span>
         </span>
       </button>
+      <button
+        type="button"
+        :class="['action-btn', 'pet-btn', { active: store.onekoEnabled }]"
+        :title="store.onekoEnabled ? '隐藏宠物' : '显示宠物'"
+        :aria-label="store.onekoEnabled ? '隐藏宠物' : '显示宠物'"
+        :aria-pressed="store.onekoEnabled"
+        @click.stop="togglePet"
+      >
+        <span class="action-icon pet-icon">
+          <Cat theme="outline" size="16" fill="currentColor" />
+          <span class="pet-slash" aria-hidden="true"></span>
+        </span>
+      </button>
     </div>
   </Teleport>
 </template>
@@ -86,6 +99,7 @@ import OffScreen from "@icon-park/vue-next/es/icons/OffScreen";
 import Eyes from "@icon-park/vue-next/es/icons/Eyes";
 import PreviewCloseOne from "@icon-park/vue-next/es/icons/PreviewCloseOne";
 import Music from "@icon-park/vue-next/es/icons/Music";
+import Cat from "@icon-park/vue-next/es/icons/Cat";
 import { ElMessage } from "element-plus/es/components/message/index";
 
 defineProps({
@@ -122,6 +136,11 @@ const togglePreview = () => {
 // 切换音乐悬浮球显隐（不影响播放）
 const toggleMusicFab = () => {
   store.musicFabVisible = !store.musicFabVisible;
+};
+
+// 切换宠物显示/隐藏
+const togglePet = () => {
+  store.onekoEnabled = !store.onekoEnabled;
 };
 
 onMounted(() => {
@@ -244,6 +263,43 @@ onBeforeUnmount(() => {
 
   // 音乐按钮 hover：同样变白、加背景（覆盖 :not(.active) 的默认暗色）
   .action-btn.music-btn:hover {
+    background-color: rgb(0 0 0 / 52%);
+    color: #fff;
+    opacity: 1;
+  }
+
+  // 宠物开关：图标叠加一道斜杠；显示宠物时亮起、斜杠淡化，隐藏时斜杠明显
+  .pet-icon {
+    position: relative;
+  }
+
+  .pet-slash {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 1.5px;
+    background: currentColor;
+    border-radius: 1px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    transition: opacity 0.2s ease;
+  }
+
+  // 隐藏宠物（未激活）：略暗，斜杠明显，表示"熄灭"
+  .action-btn.pet-btn:not(.active) {
+    color: rgb(255 255 255 / 20%);
+    opacity: 0.32;
+  }
+
+  // 显示宠物（激活）：默认灰色，斜杠淡化表示"开启"，hover 时才变亮
+  .action-btn.pet-btn.active {
+    .pet-slash {
+      opacity: 0.3;
+    }
+  }
+
+  // 宠物按钮 hover：同样变白、加背景
+  .action-btn.pet-btn:hover {
     background-color: rgb(0 0 0 / 52%);
     color: #fff;
     opacity: 1;

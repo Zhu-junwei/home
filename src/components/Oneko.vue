@@ -413,21 +413,22 @@ function sayWittyLine(centerX, centerY, parent) {
 }
 
 // 通用气泡显示（自动说话和点击说话共用）
-function showBubble(line, centerX, centerY, parent) {
+// duration：气泡停留时长（毫秒），默认 2.5 秒；一言等较长内容可传更久
+function showBubble(line, centerX, centerY, parent, duration = 2500) {
   const bubble = document.createElement("div");
   bubble.className = "oneko-bubble";
   bubble.textContent = line;
 
-  // 气泡定位在猫的正上方
+  // 气泡定位在宠物正上方
   bubble.style.left = `${centerX}px`;
   bubble.style.top = `${centerY - 60}px`;
 
   parent.appendChild(bubble);
 
-  // 2.5 秒后自动消失
+  // duration 毫秒后自动消失
   setTimeout(() => {
     if (bubble.parentElement) bubble.parentElement.removeChild(bubble);
-  }, 2500);
+  }, duration);
 }
 
 // 通用自言自语话术（不区分形象，所有宠物共用）
@@ -855,7 +856,8 @@ function fetchHitokoto(centerX, centerY, parent) {
       let line = data.hitokoto;
       // 过长则截断，避免气泡撑爆
       if (line.length > 60) line = line.slice(0, 50) + "…";
-      showBubble(line, centerX, centerY, parent);
+      // 一言内容值得多看一会儿，停留更久（6 秒）
+      showBubble(line, centerX, centerY, parent, 6000);
     })
     .catch(() => {
       // 网络失败或接口异常时，回退到本地话术
@@ -1016,6 +1018,18 @@ function onAnimationFrame(timestamp) {
 }
 
 function onMouseMove(event) {
+  // 鼠标在音乐播放面板（悬浮球 .player-fab / 面板 .player-panel）或右下角操作按钮区
+  // （.download-zone，含宠物开关/音乐开关等）上操作时，不更新鼠标位置，避免宠物跟着乱跑
+  const target = event.target;
+  if (target && target.closest) {
+    if (
+      target.closest(".player-fab") ||
+      target.closest(".player-panel") ||
+      target.closest(".download-zone")
+    ) {
+      return;
+    }
+  }
   mousePosX = event.clientX;
   mousePosY = event.clientY;
 }
