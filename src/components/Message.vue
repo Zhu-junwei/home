@@ -112,7 +112,7 @@ const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
   );
 };
 
-// 获取状态数据：1 分钟内优先本地缓存，过期则请求远程，远程失败用旧缓存兜底
+// 获取状态数据：1 分钟内优先本地缓存，过期则并发请求多个远程源，取 updated_at 最新
 const fetchStatus = async () => {
   const cached = readCache();
 
@@ -121,27 +121,37 @@ const fetchStatus = async () => {
     return cached.data;
   }
 
-  // 2. 缓存过期/无缓存：按优先级请求远程数据源（jsDelivr 优先，raw 兜底）
-  try {
-    for (const url of STATUS_URLS) {
-      try {
-        const res = await fetchWithTimeout(url);
-        if (res.ok) {
-          const data = await res.json();
-          if (isValidStatus(data)) {
-            writeCache(data); // 更新缓存
-            return data;
-          }
-        }
-      } catch {
-        // 该数据源失败，尝试下一个
-      }
+  // 2. 缓存过期/无缓存：并发请求所有远程数据源，取 updated_at 最新的一个
+  const results = await Promise.allSettled(
+    STATUS_URLS.map(async (url) => {
+      const res = await fetchWithTimeout(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!isValidStatus(data)) throw new Error("invalid status data");
+      return data;
+    })
+  );
+
+  // 从成功的结果中选出 updated_at 最新的数据
+  let latest = null;
+  let latestTime = -Infinity;
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    const data = r.value;
+    const t = data.updated_at ? Date.parse(data.updated_at) : 0;
+    if (!Number.isFinite(t)) continue;
+    if (t > latestTime) {
+      latestTime = t;
+      latest = data;
     }
-  } catch {
-    // 全部远程失败，继续走缓存兜底
   }
 
-  // 3. 远程获取不到：若有旧缓存（即使已过期），仍可兜底展示
+  if (latest) {
+    writeCache(latest); // 更新缓存
+    return latest;
+  }
+
+  // 3. 远程全部获取不到：若有旧缓存（即使已过期），仍可兜底展示
   if (cached) return cached.data;
 
   return null;
