@@ -262,6 +262,12 @@ const spriteSets = {
     [-4, 0],
     [-4, -1],
   ],
+  // 动耳朵（睡前前奏第 1 段）：正面蹲坐 + 换耳朵姿势两个姿态，
+  // 坐标沿用最初引入该动画时的版本，不是临时编造。
+  ear: [
+    [-3, -3],
+    [-7, 0],
+  ],
   tired: [[-3, -2]],
   sleeping: [
     [-2, 0],
@@ -323,8 +329,10 @@ function idle() {
     Math.floor(Math.random() * 66) === 0 &&
     idleAnimation == null
   ) {
-    // 待机动画候选：入睡前奏（ear→scratchSelf→tired→sleeping）或单纯挠痒
-    const availableIdleAnimations = ["sleep", "scratchSelf"];
+    // 待机动画候选：入睡前奏 + 挠痒（scratchSelf），保持原有动画完整。
+  // 之前「画面左右/上下移动」的真正原因不是这些帧，而是全局 *:hover 的
+  // transition 让 background-position 在两帧之间做补间滑动（见 .oneko 样式）。
+  const availableIdleAnimations = ["sleep", "scratchSelf"];
     if (nekoPosX < 32) availableIdleAnimations.push("scratchWallW");
     if (nekoPosY < 32) availableIdleAnimations.push("scratchWallN");
     if (nekoPosX > window.innerWidth - 32) availableIdleAnimations.push("scratchWallE");
@@ -333,24 +341,30 @@ function idle() {
     if (idleTime > 60) availableIdleAnimations.push("sleep");
     idleAnimation =
       availableIdleAnimations[Math.floor(Math.random() * availableIdleAnimations.length)];
-    // 若选中入睡，则随机生成本次睡眠总时长（打瞌睡 10 帧 + 睡觉 120~360 帧，约 12~36 秒）
-    // 每次入睡时长都不同，更自然
+    // 若选中入睡，则随机生成本次睡眠总时长：前奏 45 帧（动耳朵→挠痒→打瞌睡）
+    // + 睡觉 120~360 帧（约 12~36 秒）。睡满才自然醒，每次时长都不同
     if (idleAnimation === "sleep") {
-      sleepDuration = 10 + 120 + Math.floor(Math.random() * 240);
+      sleepDuration = 45 + 120 + Math.floor(Math.random() * 240);
     }
   }
 
   switch (idleAnimation) {
-    // 入睡前奏：打瞌睡 → 睡着。不再用「动耳朵/挠痒」拼凑前奏，
-    // 那两段会把猫从「正面蹲坐」直接切到「侧身挠痒」帧，横向跨越数格，
-    // 造成「左右滚动画面」的错觉。改为原版 oneko 的 tired → sleeping 流程。
+    // 完整入睡前奏：动耳朵 → 挠痒 → 打瞌睡 → 睡着（四段全保留，不做删减）。
+    // 之前「画面左右/上下移动」的根因不是这些帧，而是全局 *:hover 的
+    // transition 让 background-position 在两帧之间做补间滑动（见 .oneko 样式）。
     case "sleep":
       if (idleAnimationFrame < 10) {
-        // 阶段 1：打瞌睡（tired 单帧，停顿约 1 秒）
+        // 阶段 1：动耳朵（ear 两帧，每帧停留 5 帧，约 0.5 秒）
+        setSprite("ear", Math.floor(idleAnimationFrame / 5));
+      } else if (idleAnimationFrame < 30) {
+        // 阶段 2：挠痒（scratchSelf 三帧循环，约 2 秒）
+        setSprite("scratchSelf", idleAnimationFrame - 10);
+      } else if (idleAnimationFrame < 45) {
+        // 阶段 3：打瞌睡（tired 单帧，停顿约 1.5 秒）
         setSprite("tired", 0);
       } else if (idleAnimationFrame < sleepDuration) {
-        // 阶段 2：睡着（sleeping 2 帧，每 3 帧切一次，自然的上下呼吸）
-        setSprite("sleeping", Math.floor((idleAnimationFrame - 10) / 3));
+        // 阶段 4：睡着（sleeping 两帧交替，每 3 帧切一张，自然的呼吸起伏）
+        setSprite("sleeping", Math.floor((idleAnimationFrame - 45) / 3));
       } else {
         // 睡够本次随机时长后自然醒来
         resetIdleAnimation();
@@ -426,12 +440,17 @@ function showBubble(line, centerX, centerY, parent, duration = 2500) {
   bubble.className = "oneko-bubble";
   bubble.textContent = line;
 
-  // 气泡改为 fixed 定位并挂到 body，锚点取宠物「头顶中心」，
+  // 气泡改为 fixed 定位，锚点取宠物「头顶中心」，
   // 用 translate(-50%, -100%) 让气泡底边始终贴在头顶上方，无论文字折多少行都不挡头
   bubble.style.left = `${centerX}px`;
   bubble.style.top = `${centerY - 16}px`;
 
-  document.body.appendChild(bubble);
+  // 关键：必须挂在宠物所在的同一个容器（#main）里，而不是 document.body。
+  // 原因：#app 是 z-index:0 的层叠上下文，宠物 z-index 再大也只在这个上下文内部比较；
+  // 挂到 body 的气泡处于根层叠上下文，会整体盖在宠物之上。
+  // 挪进同一容器后，气泡 z-index 低于宠物，就会被压在精灵图后面，
+  // 底部那个小箭头（::after）也会一并躲到宠物图片后面。
+  (parent || document.body).appendChild(bubble);
 
   // 记录当前气泡，供 frame() 循环跟随宠物位置
   activeBubble = bubble;
@@ -1123,6 +1142,11 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+  /* 关键修复：全局 `*:hover { transition: 0.3s }` 会在鼠标压到宠物上时，
+     给本元素的所有属性（left / top / background-position）套上 0.3s 补间，
+     于是精灵帧切换被「拉丝」成滑动：横向帧 → 画面左右移动，纵向帧 → 画面上下移动。
+     宠物是逐帧动画，必须彻底禁用过渡。 */
+  transition: none !important;
 }
 </style>
 
@@ -1164,6 +1188,8 @@ onBeforeUnmount(() => {
   box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
   white-space: normal;
   max-width: 320px;
+  /* 与宠物同处 #main 的层叠上下文：比宠物的 2147483647 小 1，
+     保证气泡本体和它下方的箭头都画在宠物精灵图后面 */
   z-index: 2147483646;
   pointer-events: none;
   user-select: none;
