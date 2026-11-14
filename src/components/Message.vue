@@ -67,7 +67,11 @@ const changeBox = () => {
 };
 
 // 点击 Logo：切换生命状态的显示/隐藏
-const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json";
+// 数据源按优先级排列：优先 jsDelivr CDN，其次 GitHub raw
+const STATUS_URLS = [
+  "https://cdn.jsdelivr.net/gh/Zhu-junwei/Zhu-junwei/status.json",
+  "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json",
+];
 const CACHE_KEY = "status-json-cache-v2"; // v2：清除历史旧缓存，强制重新拉取
 const CACHE_TIME_KEY = "status-json-cache-time-v2";
 const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
@@ -117,18 +121,24 @@ const fetchStatus = async () => {
     return cached.data;
   }
 
-  // 2. 缓存过期/无缓存：请求远程最新数据
+  // 2. 缓存过期/无缓存：按优先级请求远程数据源（jsDelivr 优先，raw 兜底）
   try {
-    const res = await fetchWithTimeout(STATUS_URL);
-    if (res.ok) {
-      const data = await res.json();
-      if (isValidStatus(data)) {
-        writeCache(data); // 更新缓存
-        return data;
+    for (const url of STATUS_URLS) {
+      try {
+        const res = await fetchWithTimeout(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (isValidStatus(data)) {
+            writeCache(data); // 更新缓存
+            return data;
+          }
+        }
+      } catch {
+        // 该数据源失败，尝试下一个
       }
     }
   } catch {
-    // 远程失败，继续走缓存兜底
+    // 全部远程失败，继续走缓存兜底
   }
 
   // 3. 远程获取不到：若有旧缓存（即使已过期），仍可兜底展示
