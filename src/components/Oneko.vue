@@ -442,10 +442,10 @@ function showBubble(line, centerX, centerY, parent, duration = 2500) {
   bubble.className = "oneko-bubble";
   bubble.textContent = line;
 
-  // 气泡改为 fixed 定位并挂到 body，用宠物中心坐标（视口坐标）定位，
-  // 这样宠物移动时可以在动画循环里实时更新气泡位置，实现「跟随」
+  // 气泡改为 fixed 定位并挂到 body，锚点取宠物「头顶中心」，
+  // 用 translate(-50%, -100%) 让气泡底边始终贴在头顶上方，无论文字折多少行都不挡头
   bubble.style.left = `${centerX}px`;
-  bubble.style.top = `${centerY - 60}px`;
+  bubble.style.top = `${centerY - 16}px`;
 
   document.body.appendChild(bubble);
 
@@ -1037,11 +1037,12 @@ function applyPosition() {
   nekoEl.value.style.top = `${nekoPosY - 16}px`;
 
   // 气泡跟随：宠物移动时，用 getBoundingClientRect 获取宠物实际视口位置，
-  // 让气泡始终保持在宠物正上方（注意 #main 有 transform:scale，不能直接用 nekoPosX/Y）
+  // 锚点取「头顶中心」，气泡用 translate(-50%, -100%) 让底边贴头顶上方，
+  // 这样气泡无论多高（手机上文字折多行）都不会压到宠物的头
   if (activeBubble) {
     const rect = nekoEl.value.getBoundingClientRect();
     activeBubble.style.left = `${rect.left + rect.width / 2}px`;
-    activeBubble.style.top = `${rect.top - 48}px`;
+    activeBubble.style.top = `${rect.top}px`;
   }
 }
 
@@ -1133,7 +1134,7 @@ onBeforeUnmount(() => {
 /* 俏皮话气泡：fixed 定位（跟随宠物），半透明毛玻璃风格，与页面卡片一致 */
 .oneko-bubble {
   position: fixed;
-  transform: translateX(-50%);
+  transform: translate(-50%, -100%);
   padding: 10px 16px;
   background: rgb(0 0 0 / 25%);
   backdrop-filter: blur(10px);
@@ -1166,11 +1167,11 @@ onBeforeUnmount(() => {
 @keyframes onekoBubbleIn {
   0% {
     opacity: 0;
-    transform: translateX(-50%) translateY(8px) scale(0.8);
+    transform: translate(-50%, -100%) translateY(8px) scale(0.8);
   }
   100% {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translate(-50%, -100%) translateY(0) scale(1);
   }
 }
 </style>
