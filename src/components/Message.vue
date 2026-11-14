@@ -103,11 +103,13 @@ const writeCache = (data) => {
   } catch {}
 };
 
-// 带超时的 fetch 封装
+// 带超时的 fetch 封装；附加时间戳参数，绕过浏览器/手机端 HTTP 缓存
 const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
-  return fetch(url, { cache: "no-store", signal: controller.signal }).finally(() =>
+  const separator = url.includes("?") ? "&" : "?";
+  const cacheBustedUrl = `${url}${separator}_t=${Date.now()}`;
+  return fetch(cacheBustedUrl, { cache: "no-store", signal: controller.signal }).finally(() =>
     clearTimeout(timer)
   );
 };
