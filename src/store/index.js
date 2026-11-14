@@ -70,6 +70,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "statusData", "musicEnabled", "musicFabVisible", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "musicEnabled", "musicFabVisible", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness"],
   },
 });

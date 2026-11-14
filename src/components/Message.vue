@@ -72,6 +72,7 @@ const LOCAL_STATUS_URL = "/status.json"; // 项目内置兜底数据
 const CACHE_KEY = "status-json-cache";
 const CACHE_TIME_KEY = "status-json-cache-time";
 const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
+const FETCH_TIMEOUT = 5000; // 远程请求超时 5 秒
 
 // 校验数据是否为有效的 status 对象
 const isValidStatus = (data) =>
@@ -99,17 +100,22 @@ const writeCache = (data) => {
   } catch {}
 };
 
-// 获取状态数据：优先本地缓存（1 分钟内），其次远程，最后项目内置兜底
-const fetchStatus = async () => {
-  // 1. 读本地缓存，未超过 1 分钟则直接返回
-  const cached = readCache();
-  if (cached && Date.now() - cached.time < CACHE_TTL) {
-    return cached.data;
-  }
+// 带超时的 fetch 封装
+const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  return fetch(url, { cache: "no-store", signal: controller.signal }).finally(() =>
+    clearTimeout(timer)
+  );
+};
 
-  // 2. 缓存过期/无缓存：尝试请求远程更新
+// 获取状态数据：优先远程最新，失败再回退本地缓存/内置兜底
+const fetchStatus = async () => {
+  const cached = readCache();
+
+  // 1. 优先请求远程最新数据（主动查看时始终尝试刷新）
   try {
-    const res = await fetch(STATUS_URL, { cache: "no-store" });
+    const res = await fetchWithTimeout(STATUS_URL);
     if (res.ok) {
       const data = await res.json();
       if (isValidStatus(data)) {
@@ -118,15 +124,20 @@ const fetchStatus = async () => {
       }
     }
   } catch {
-    // 远程失败，继续走兜底
+    // 远程失败，继续走缓存兜底
   }
 
-  // 3. 远程获取不到：若有旧缓存，用旧缓存
+  // 2. 远程获取不到：若 1 分钟内有缓存，用缓存
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
+    return cached.data;
+  }
+
+  // 3. 若有旧缓存（即使已过期），仍可兜底展示
   if (cached) return cached.data;
 
   // 4. 无任何缓存：回退到项目内置的 status.json
   try {
-    const res = await fetch(LOCAL_STATUS_URL, { cache: "no-store" });
+    const res = await fetchWithTimeout(LOCAL_STATUS_URL);
     if (res.ok) {
       const data = await res.json();
       if (isValidStatus(data)) return data;
@@ -145,18 +156,13 @@ const handleLogoClick = async () => {
     store.boxOpenState = false;
     return;
   }
-  // 若盒子已打开但不是生命状态（如时光胶囊），先切换到生命状态
-  if (store.boxOpenState && store.boxContentType !== "status") {
-    store.boxContentType = "status";
-    return;
-  }
 
-  // 盒子未打开，且已有一次"打开生命状态"正在进行，忽略本次点击（防连点竞态）
+  // 已有一次"打开生命状态"正在进行，忽略本次点击（防连点竞态）
   if (openingStatus) return;
   openingStatus = true;
   let data = null;
   try {
-    // 盒子未打开：获取生命状态 JSON 并展示
+    // 获取生命状态 JSON 并展示（优先远程最新）
     data = await fetchStatus();
   } finally {
     openingStatus = false;
