@@ -68,8 +68,8 @@ const changeBox = () => {
 
 // 点击 Logo：切换生命状态的显示/隐藏
 const STATUS_URL = "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json";
-const CACHE_KEY = "status-json-cache";
-const CACHE_TIME_KEY = "status-json-cache-time";
+const CACHE_KEY = "status-json-cache-v2"; // v2：清除历史旧缓存，强制重新拉取
+const CACHE_TIME_KEY = "status-json-cache-time-v2";
 const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
 const FETCH_TIMEOUT = 5000; // 远程请求超时 5 秒
 
