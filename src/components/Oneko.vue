@@ -328,11 +328,11 @@ function resetIdleAnimation() {
 function idle() {
   idleTime += 1;
 
-  // 降低待机动画触发频率：待机较久（约 3 秒，30 帧）才可能随机触发，
-  // 且概率降到 0.3%/帧，避免「挠痒→睡觉→挠痒」频繁乱切
+  // 待机动画触发：待机约 3 秒（30 帧）后才有概率触发，
+  // 概率提升到约 1.5%/帧，让「睡觉/挠痒」能自然出现，而不会频繁乱切
   if (
     idleTime > 30 &&
-    Math.floor(Math.random() * 300) === 0 &&
+    Math.floor(Math.random() * 66) === 0 &&
     idleAnimation == null
   ) {
     const availableIdleAnimations = ["sleeping", "scratchSelf"];
@@ -340,6 +340,9 @@ function idle() {
     if (nekoPosY < 32) availableIdleAnimations.push("scratchWallN");
     if (nekoPosX > window.innerWidth - 32) availableIdleAnimations.push("scratchWallE");
     if (nekoPosY > window.innerHeight - 32) availableIdleAnimations.push("scratchWallS");
+    // 待机越久越倾向于入睡：idleTime 超过约 6 秒（60 帧）时，sleeping 权重翻倍，
+    // 让宠物放着不动一段时间后更自然地睡着
+    if (idleTime > 60) availableIdleAnimations.push("sleeping");
     idleAnimation =
       availableIdleAnimations[Math.floor(Math.random() * availableIdleAnimations.length)];
   }
@@ -931,8 +934,9 @@ function frame() {
   // 阈值拉开更大间距，避免鼠标停在猫身上（人手微抖）时在临界点反复横跳
   if (isIdle) {
     // 待机最小持续：进入待机后至少保持 8 帧（约 0.8 秒），
-    // 即使鼠标立刻移开也不马上切回追鼠，彻底杜绝「走路→站立→走路」的快速乱跳
-    if (idleMinFrames > 0) {
+    // 但仅当鼠标仍在附近时才维持 —— 若鼠标已明显移开（distance > 72），
+    // 立即退出待机去追，避免「鼠标移开了、宠物却卡在站立」的错位
+    if (idleMinFrames > 0 && distance < 72) {
       idleMinFrames -= 1;
       idle();
       return;
@@ -942,6 +946,7 @@ function frame() {
       return;
     }
     isIdle = false;
+    idleMinFrames = 0;
   } else if (distance < 48) {
     isIdle = true;
     // 重新进入待机时，清零 idleTime，避免残留的 alert 顿挫在临界波动时反复触发
@@ -985,8 +990,9 @@ function frame() {
       lockedFrames += 1;
       const useDir = lockedDirection || direction;
       setSprite(useDir, frameCount);
-      // 沿用旧方向时也按旧方向移动
+      // 沿用旧方向时也按旧方向移动，并同步 DOM 位置（否则防抖期间位置滞后、结束时跳变）
       moveNeko(useDir, diffX, diffY, distance);
+      applyPosition();
       return;
     }
     // 新方向连续出现，正式切换
