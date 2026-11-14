@@ -219,7 +219,7 @@ const handleLogoClick = async () => {
       .name {
         height: 128px;
         .bg {
-          font-size: 4.5rem;
+          font-size: 4rem;
         }
       }
     }
@@ -243,7 +243,7 @@ const handleLogoClick = async () => {
         align-items: center;
 
         .bg {
-          font-size: clamp(2rem, 9vw, 3rem);
+          font-size: 2.5rem;
           line-height: 1.1;
         }
       }
