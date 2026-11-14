@@ -1262,6 +1262,86 @@ audio.addEventListener("pause", () => {
 // 初始化音量
 audio.volume = volume.value;
 
+// ===== 系统媒体键 / Media Session：接管键盘「上一曲/下一曲/播放暂停」及蓝牙耳机、手机锁屏控制 =====
+// 1. Media Session API：声明播放元数据与四个操作，系统媒体键（播放/暂停/上一曲/下一曲）会回调到这些 handler
+const setupMediaSession = () => {
+  if (!("mediaSession" in navigator)) return; // 不支持时静默跳过
+  const applyMetadata = () => {
+    const song = current.value;
+    if (!song || !song.name) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: song.name,
+        artist: song.artist || "本地音乐",
+        album: "本地音乐",
+        // 有封面时带上封面，系统媒体控制条会显示
+        ...(coverUrl.value ? { artwork: [{ src: coverUrl.value, sizes: "512x512", type: "image/jpeg" }] } : {}),
+      });
+    } catch {}
+  };
+  try {
+    navigator.mediaSession.setActionHandler("play", () => {
+      if (!musicEnabled.value) return; // 音乐组件已关闭，不响应
+      if (!audio.src) load(currentIndex.value);
+      audio.play().catch(() => {});
+      isPlaying.value = true;
+    });
+    navigator.mediaSession.setActionHandler("pause", () => {
+      if (!musicEnabled.value) return;
+      audio.pause();
+      isPlaying.value = false;
+    });
+    navigator.mediaSession.setActionHandler("previoustrack", () => {
+      if (!musicEnabled.value) return;
+      prev();
+    });
+    navigator.mediaSession.setActionHandler("nexttrack", () => {
+      if (!musicEnabled.value) return;
+      next();
+    });
+  } catch {}
+  // 歌曲/封面变化时刷新元数据
+  watch([currentIndex, coverUrl], applyMetadata);
+  applyMetadata();
+};
+
+// 2. 键盘媒体键 keydown 兜底：Media Session 某些环境下不派发 keydown，这里直接监听键盘媒体键
+const MEDIA_KEYS = new Set([
+  "MediaPlayPause",
+  "MediaPlay",
+  "MediaPause",
+  "MediaTrackNext",
+  "MediaTrackPrevious",
+  "MediaStop",
+]);
+const onMediaKey = (e) => {
+  // 音乐组件已关闭时，不响应任何媒体键
+  if (!musicEnabled.value) return;
+  // 用户正在输入框/可编辑区域打字时，不拦截媒体键
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;
+  if (!MEDIA_KEYS.has(e.key)) return;
+  e.preventDefault();
+  switch (e.key) {
+    case "MediaPlay":
+    case "MediaPause":
+    case "MediaPlayPause":
+      togglePlay();
+      break;
+    case "MediaTrackNext":
+      next();
+      break;
+    case "MediaTrackPrevious":
+      prev();
+      break;
+    case "MediaStop":
+      audio.pause();
+      isPlaying.value = false;
+      break;
+  }
+};
+window.addEventListener("keydown", onMediaKey);
+
 // 自动播放：开启后尝试在首次可交互时播放（浏览器可能拦截，需静默失败）
 onMounted(async () => {
   await playlistReady;
@@ -1313,13 +1393,19 @@ onMounted(async () => {
   const onResize = () => clampPos();
   window.addEventListener("resize", onResize);
   resizeCleanup = onResize;
+
+  // 注册系统媒体键控制（Media Session + 键盘媒体键兜底）
+  setupMediaSession();
 });
 
-// 组件开关关闭时停止播放
+// 组件开关关闭时停止播放，并清空系统媒体控制条的元数据
 watch(musicEnabled, (val) => {
   if (!val) {
     audio.pause();
     isPlaying.value = false;
+    try {
+      if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+    } catch {}
   }
 });
 
@@ -1337,6 +1423,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("mouseup", onUp);
   window.removeEventListener("touchmove", onMove);
   window.removeEventListener("touchend", onUp);
+  // 移除系统媒体键监听
+  window.removeEventListener("keydown", onMediaKey);
   // 卸载前保存一次最终播放位置，保证刷新/关闭时进度准确
   if (audio.src) savePlayState(current.value.name, audio.currentTime);
   audio.pause();
@@ -1408,8 +1496,8 @@ window.addEventListener("touchend", onUp);
   z-index: 49;
   width: 300px;
   border-radius: 16px;
-  background: rgb(0 0 0 / 25%);
-  backdrop-filter: blur(16px);
+  /* 常态即为透明玻璃：去掉毛玻璃 blur，用半透明背景，能直接看清后面的壁纸/内容 */
+  background: rgb(0 0 0 / 40%);
   box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
   padding: 14px 16px;
   color: #eee;
@@ -1417,10 +1505,9 @@ window.addEventListener("touchend", onUp);
   will-change: transform;
 }
 
-/* 拖拽悬浮球期间：临时降低面板高开销渲染（backdrop-filter 模糊 + 封面旋转动画），
+/* 拖拽悬浮球期间：临时降低面板高开销渲染（封面旋转动画），
    封面背景层保留但去掉 blur（由内联 filter 控制），避免移动端拖动球时 GPU 重合成导致掉帧 */
 .player-panel.dragging {
-  backdrop-filter: none;
   background: rgb(0 0 0 / 40%);
   .disc.spinning {
     animation: none;
