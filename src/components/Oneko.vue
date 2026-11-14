@@ -60,10 +60,6 @@ let lockedFrames = 0;
 // 待机最小持续帧数：进入待机后至少保持这么多帧，避免「走路→站立→走路」快速来回切换
 let idleMinFrames = 0;
 
-// 点击计数：连点 7 次触发俏皮话
-let clickCount = 0;
-let clickResetTimer = null;
-
 // 自动自言自语：随机间隔（15~40 秒）触发一次，猫不在睡觉时说话
 let autoTalkTimer = null;
 let autoTalkTimerId = null;
@@ -86,11 +82,10 @@ const wittyCommon = [
   "再点我就把你鼠标吃掉！",
   "你再戳我，我就罢工啦！",
   "别闹，我正忙着追光标呢～",
-  "点我七次了哦，是不是爱上我啦？",
+  "点我啦，是不是爱上我啦？",
   "手手拿开，我要睡觉觉！",
   "戳戳戳，我都要被你戳晕啦！",
   "喂喂，鼠标离我远点，痒！",
-  "七次了！你手不酸吗？",
   "我数着呢，你已经戳我好多下啦！",
   "再戳下去我要变形啦！",
   "别戳了，我的毛都要被你戳乱了！",
@@ -101,7 +96,6 @@ const wittyCommon = [
   "我怀疑你在故意逗我～",
   "别闹啦，我还没睡醒呢！",
   "戳我这么多次，总得给点表示吧？",
-  "你手速挺快呀，练过的？",
   "点吧点吧，反正我今天不用干活～",
   "是不是工作太无聊，只能戳我解闷啦？",
   "再点一下，我就……就再让你点一下！",
@@ -110,7 +104,6 @@ const wittyCommon = [
   "再戳我就把你电脑关机！",
   "别点了，我要去追蝴蝶了！",
   "你这么喜欢戳，不如去戳键盘？",
-  "手速这么快，打游戏一定很厉害吧？",
   "再点的话，我就装睡给你看！",
   "点我点到天荒地老，我也还是我～",
   "嘿嘿，我今天状态特别好，随你戳！",
@@ -120,23 +113,20 @@ const wittyCommon = [
   "别戳啦，我尾巴都要翘到天上去了！",
   "你是不是程序员呀？这么喜欢点鼠标～",
   "点我可以，但不要打扰我打盹哦！",
-  "点这么多下，是想看我表演个后空翻吗？",
   "别点啦，我心跳都要被你点乱了！",
   "你以为我是宠物，其实我是你桌面的守护神！",
   "再戳，我就躲进回收站里！",
   "戳我的人运气都不会太差哦～",
-  "你的手好勤快，是不是该去写代码啦？",
   "点我这么多次，你开心就好～",
   "今天摸鱼被我抓到了吧！",
   "再点，我就把你的进度条藏起来！",
   "我是个小可爱，请对我温柔一点！",
   "戳戳戳，你是在给我按摩吗？",
-  "点我七次，可以许愿哦～（假的）",
+  "点一下，就可以许愿哦～（假的）",
   "你再点，我就真的开始打呼噜了！",
   "别戳了，我脸都要被你戳红了！",
   "你是不是想让我陪你加班？",
   "我今天心情超好，随便你戳！",
-  "点我这么多下，是不是该给我加个鸡腿？",
   "再点，我就开启隐身模式！",
   "你的手指不累吗？我看着都累～",
   "戳我这么开心，记得把快乐分享给别人呀！",
@@ -404,28 +394,15 @@ function explodeHearts() {
     setTimeout(() => parent.removeChild(heart), 1000);
   }
 
-  // 连点计数：连续点击 7 次触发俏皮话
-  clickCount += 1;
-
-  // 超过 1.5 秒未点击则重置计数（视为"连点中断"）
-  if (clickResetTimer) clearTimeout(clickResetTimer);
-  clickResetTimer = setTimeout(() => {
-    clickCount = 0;
-    clickResetTimer = null;
-  }, 1500);
-
-  if (clickCount >= 7) {
-    // 触发俏皮话，重置计数
-    clickCount = 0;
-    if (clickResetTimer) {
-      clearTimeout(clickResetTimer);
-      clickResetTimer = null;
-    }
-    // 气泡为 fixed 视口坐标，用 rect 直接算（不加 scroll）
-    const bubbleX = rect.left + rect.width / 2;
-    const bubbleY = rect.top + rect.height / 2;
-    sayWittyLine(bubbleX, bubbleY, parent);
+  // 点一下宠物就播一句俏皮话（不再要求连点多次）
+  // 30% 概率用「一言」内容，其余用本地俏皮话
+  const bubbleX = rect.left + rect.width / 2;
+  const bubbleY = rect.top + rect.height / 2;
+  if (Math.random() < 0.3) {
+    fetchHitokoto(bubbleX, bubbleY, parent, getWittyPool());
+    return;
   }
+  sayWittyLine(bubbleX, bubbleY, parent);
 }
 
 // 在宠物上方弹出一个俏皮话气泡
@@ -438,6 +415,13 @@ function sayWittyLine(centerX, centerY, parent) {
 // 通用气泡显示（自动说话和点击说话共用）
 // duration：气泡停留时长（毫秒），默认 2.5 秒；一言等较长内容可传更久
 function showBubble(line, centerX, centerY, parent, duration = 2500) {
+  // 新气泡出现前，先移除旧气泡，避免快速连续说话时多个气泡重叠、
+  // 旧气泡残留在「原来的位置」不再跟随宠物
+  if (activeBubble && activeBubble.parentElement) {
+    activeBubble.parentElement.removeChild(activeBubble);
+  }
+  activeBubble = null;
+
   const bubble = document.createElement("div");
   bubble.className = "oneko-bubble";
   bubble.textContent = line;
@@ -870,8 +854,14 @@ function autoTalk() {
 }
 
 // 从「一言」(Hitokoto) API 获取一句随机的话
-// 失败时回退到本地话术，保证始终有话说
-function fetchHitokoto(centerX, centerY, parent) {
+// fallbackPool：失败时回退的话术池（默认自言自语池；点击场景传俏皮话池）
+// 失败时回退到对应话术，保证始终有话说
+function fetchHitokoto(centerX, centerY, parent, fallbackPool = null) {
+  const fallback = () => {
+    const pool = fallbackPool || getSelfTalkPool();
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    showBubble(line, centerX, centerY, parent);
+  };
   fetch("https://v1.hitokoto.cn/?c=a&c=b&c=c&c=d&encode=json")
     .then((res) => {
       if (!res.ok) throw new Error("bad status");
@@ -886,12 +876,7 @@ function fetchHitokoto(centerX, centerY, parent) {
       // 一言内容值得多看一会儿，停留更久（6 秒）
       showBubble(line, centerX, centerY, parent, 6000);
     })
-    .catch(() => {
-      // 网络失败或接口异常时，回退到本地话术
-      const pool = getSelfTalkPool();
-      const line = pool[Math.floor(Math.random() * pool.length)];
-      showBubble(line, centerX, centerY, parent);
-    });
+    .catch(fallback);
 }
 
 // 归一化方向：与 oneko 原版语义一致 —— direction 表示「猫朝哪个方向追鼠标」
