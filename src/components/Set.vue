@@ -50,6 +50,19 @@
           <ElSlider v-model="musicCoverBrightness" :min="0.3" :max="1.5" :step="0.05" />
         </div>
       </ElCollapseItem>
+      <ElCollapseItem title="宠物设置" name="4">
+        <div class="item">
+          <span class="text">宠物形象</span>
+          <ElRadioGroup v-model="onekoType" text-color="#ffffff">
+            <ElRadio value="sakura" size="large" border>樱花猫</ElRadio>
+            <ElRadio value="oneko" size="large" border>灰猫</ElRadio>
+            <ElRadio value="tora" size="large" border>虎斑猫</ElRadio>
+            <ElRadio value="dog" size="large" border>小狗</ElRadio>
+            <ElRadio value="tomoyo" size="large" border>Tomoyo</ElRadio>
+            <ElRadio value="bsd" size="large" border>BSD</ElRadio>
+          </ElRadioGroup>
+        </div>
+      </ElCollapseItem>
     </ElCollapse>
   </div>
 </template>
@@ -78,6 +91,7 @@ const {
   musicAutoPlay,
   musicCoverBlur,
   musicCoverBrightness,
+  onekoType,
 } = storeToRefs(store);
 const activeName = ref("1");
 </script>

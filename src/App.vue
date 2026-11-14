@@ -42,6 +42,8 @@
       <MusicPlayer v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
       <!-- 歌词显示 -->
       <Lyrics v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
+      <!-- Oneko 像素宠物 -->
+      <Oneko :src="onekoSrc" :type="store.onekoType" :speed="10" :scale="1" />
     </main>
   </Transition>
 </template>
@@ -63,9 +65,12 @@ import MoreSet from "@/views/MoreSet/index.vue";
 import FestivalLantern from "@/components/FestivalLantern.vue";
 import MusicPlayer from "@/components/MusicPlayer.vue";
 import Lyrics from "@/components/Lyrics.vue";
+import Oneko from "@/components/Oneko.vue";
 import config from "@/../package.json";
 
 const store = mainStore();
+// Oneko 宠物皮肤：根据 store.onekoType 动态映射到精灵图 URL
+const onekoSrc = computed(() => `/oneko/${store.onekoType || "sakura"}.gif`);
 // 节日红灯笼（响应式：死亡纪念日注册后自动重算，确保忌日优先于节日）
 const festival = computed(() => {
   getMemorialVersion(); // 依赖死亡纪念日注册版本，注册后触发重算

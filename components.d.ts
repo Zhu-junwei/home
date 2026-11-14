@@ -19,6 +19,7 @@ declare module '@vue/runtime-core' {
     Message: typeof import('./src/components/Message.vue')['default']
     MoreContent: typeof import('./src/components/MoreContent.vue')['default']
     MusicPlayer: typeof import('./src/components/MusicPlayer.vue')['default']
+    Oneko: typeof import('./src/components/Oneko.vue')['default']
     Set: typeof import('./src/components/Set.vue')['default']
     SocialLinks: typeof import('./src/components/SocialLinks.vue')['default']
     StatusCapsule: typeof import('./src/components/StatusCapsule.vue')['default']

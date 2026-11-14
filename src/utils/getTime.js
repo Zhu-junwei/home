@@ -121,6 +121,19 @@ const isMemorialDay = (key) =>
   Object.prototype.hasOwnProperty.call(anniversaries, key) ||
   Object.prototype.hasOwnProperty.call(deathAnniversaries, key);
 
+// 判断「今天」是否为死亡忌日（来自生命状态接口的 death_date 注册的纪念日）
+// 返回该忌日信息 { name, years }，非忌日返回 null
+export const getDeathAnniversaryToday = () => {
+  const now = new Date();
+  const key = `${now.getMonth() + 1}.${now.getDate()}`;
+  if (!Object.prototype.hasOwnProperty.call(deathAnniversaries, key)) return null;
+  const { deathDate, name } = deathAnniversaries[key];
+  return {
+    name,
+    years: calcDeathYears(deathDate),
+  };
+};
+
 // 在页面注入灰色滤镜（默哀）
 export const applyMemorialGray = () => {
   if (!document.getElementById("memorial-gray-style")) {

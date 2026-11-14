@@ -1,0 +1,1122 @@
+<template>
+  <div ref="nekoEl" class="oneko" :style="nekoStyle" @click="explodeHearts"></div>
+</template>
+
+<script setup>
+// =====================================================================
+// Oneko 组件 · 移植自 adryd325/oneko.js（GPL-3.0 / MIT）
+// https://github.com/adryd325/oneko.js
+// 一只 32×32 的像素宠物，追着鼠标光标跑，带待机动画，点它爆爱心
+// 支持多种形象（猫/狗/Tomoyo/BSD），话术与口吻随形象自动切换
+// =====================================================================
+import { ref, onMounted, onBeforeUnmount, computed } from "vue";
+import { Solar } from "lunar-javascript";
+import { getDeathAnniversaryToday } from "@/utils/getTime.js";
+
+const props = defineProps({
+  // 精灵图 URL（可换成 /oneko/dog.gif 等）
+  src: { type: String, default: "/oneko/sakura.gif" },
+  // 移动速度
+  speed: { type: Number, default: 10 },
+  // 精灵图缩放倍数（默认 1 倍 = 32px）
+  scale: { type: Number, default: 1 },
+  // 宠物类型：sakura/oneko/tora/dog/tomoyo/bsd，用于区分话术口吻
+  type: { type: String, default: "sakura" },
+});
+
+const nekoEl = ref(null);
+
+const SIZE = 32; // 单个精灵格大小
+
+// 响应式样式：src/scale 变化时 Vue 自动重算背景图，无需手动更新 DOM
+const nekoStyle = computed(() => ({
+  width: `${SIZE * props.scale}px`,
+  height: `${SIZE * props.scale}px`,
+  backgroundImage: `url(${props.src})`,
+  backgroundSize: `${SIZE * 8 * props.scale}px ${SIZE * 4 * props.scale}px`,
+}));
+let nekoPosX = 0;
+let nekoPosY = 0;
+let mousePosX = 0;
+let mousePosY = 0;
+let frameCount = 0;
+let idleTime = 0;
+let idleAnimation = null;
+let idleAnimationFrame = 0;
+let lastFrameTimestamp = 0;
+let rafId = null;
+// 是否正处于"待机"状态（带滞回，避免在距离临界点反复横跳）
+let isIdle = false;
+// 上一帧的方向，用于方向切换时减少抖动
+let lastDirection = "";
+// 抓墙动画：猫贴边时的抓墙动作帧计数与朝向
+let scratchWallAnim = null; // 当前抓墙朝向，如 "scratchWallW"，null 表示未抓墙
+let scratchWallFrame = 0;
+// 方向切换防抖：记录当前锁定的方向，以及已持续帧数，避免单帧方向突变导致「左右乱跳」
+let lockedDirection = "";
+let lockedFrames = 0;
+// 待机最小持续帧数：进入待机后至少保持这么多帧，避免「走路→站立→走路」快速来回切换
+let idleMinFrames = 0;
+
+// 点击计数：连点 7 次触发俏皮话
+let clickCount = 0;
+let clickResetTimer = null;
+
+// 自动自言自语：随机间隔（15~40 秒）触发一次，猫不在睡觉时说话
+let autoTalkTimer = null;
+let autoTalkTimerId = null;
+
+// 将 props.type 映射为话术分类键：猫系 / 小狗 / Tomoyo / BSD
+function typeKey() {
+  const t = props.type || "sakura";
+  if (t === "dog") return "dog";
+  if (t === "tomoyo") return "tomoyo";
+  if (t === "bsd") return "bsd";
+  // sakura / oneko / tora 及其他默认归为猫系
+  return "cat";
+}
+
+// 通用俏皮话（不区分形象，所有宠物共用）
+const wittyCommon = [
+  "再点我就把你鼠标吃掉！",
+  "你再戳我，我就罢工啦！",
+  "别闹，我正忙着追光标呢～",
+  "点我七次了哦，是不是爱上我啦？",
+  "手手拿开，我要睡觉觉！",
+  "戳戳戳，我都要被你戳晕啦！",
+  "喂喂，鼠标离我远点，痒！",
+  "七次了！你手不酸吗？",
+  "我数着呢，你已经戳我好多下啦！",
+  "再戳下去我要变形啦！",
+  "别戳了，我的毛都要被你戳乱了！",
+  "你是不是想收留我呀？",
+  "嘿嘿，被我发现你在这里摸鱼了！",
+  "鼠标轻点，我可娇贵着呢～",
+  "你再点，我就滚个圈给你看！",
+  "我怀疑你在故意逗我～",
+  "别闹啦，我还没睡醒呢！",
+  "戳我这么多次，总得给点表示吧？",
+  "你手速挺快呀，练过的？",
+  "点吧点吧，反正我今天不用干活～",
+  "是不是工作太无聊，只能戳我解闷啦？",
+  "再点一下，我就……就再让你点一下！",
+  "戳我一时爽，一直戳我……也还行！",
+  "你的鼠标是不是迷路了？",
+  "再戳我就把你电脑关机！",
+  "别点了，我要去追蝴蝶了！",
+  "你这么喜欢戳，不如去戳键盘？",
+  "手速这么快，打游戏一定很厉害吧？",
+  "再点的话，我就装睡给你看！",
+  "点我点到天荒地老，我也还是我～",
+  "嘿嘿，我今天状态特别好，随你戳！",
+  "戳我这么多次，是不是想约我出去玩？",
+  "警告！电量不足，请投喂！",
+  "你再点，我就跳到你键盘上踩两脚！",
+  "别戳啦，我尾巴都要翘到天上去了！",
+  "你是不是程序员呀？这么喜欢点鼠标～",
+  "点我可以，但不要打扰我打盹哦！",
+  "点这么多下，是想看我表演个后空翻吗？",
+  "别点啦，我心跳都要被你点乱了！",
+  "你以为我是宠物，其实我是你桌面的守护神！",
+  "再戳，我就躲进回收站里！",
+  "戳我的人运气都不会太差哦～",
+  "你的手好勤快，是不是该去写代码啦？",
+  "点我这么多次，你开心就好～",
+  "今天摸鱼被我抓到了吧！",
+  "再点，我就把你的进度条藏起来！",
+  "我是个小可爱，请对我温柔一点！",
+  "戳戳戳，你是在给我按摩吗？",
+  "点我七次，可以许愿哦～（假的）",
+  "你再点，我就真的开始打呼噜了！",
+  "别戳了，我脸都要被你戳红了！",
+  "你是不是想让我陪你加班？",
+  "我今天心情超好，随便你戳！",
+  "点我这么多下，是不是该给我加个鸡腿？",
+  "再点，我就开启隐身模式！",
+  "你的手指不累吗？我看着都累～",
+  "戳我这么开心，记得把快乐分享给别人呀！",
+];
+
+// 各形象专属的俏皮话（拟声词、口吻贴合形象）
+const wittyByType = {
+  // 猫系：sakura / oneko / tora
+  cat: [
+    "喵～人家也是有脾气的！",
+    "喵呜！本喵可是有尊严的！",
+    "你这么喜欢我，不如给我买条小鱼干？",
+    "喵喵喵？你是有多闲呀～",
+    "本喵今天心情好，饶了你！",
+    "点我可以，记得给我带小鱼干！",
+    "喵生艰难，还要被你戳……",
+    "本喵困了，戳我不如给我盖被子～",
+    "你是不是忘了给家里主子买猫粮？",
+    "点我点到天荒地老，我也是只猫～",
+    "警告！本喵电量不足，请投喂小鱼干！",
+    "本喵掐指一算，你今天会摸鱼一整天！",
+    "再点，我就使出祖传的喵喵拳！",
+    "喵～今天的你，比昨天更爱戳我了！",
+    "你这鼠标，比逗猫棒还烦人！",
+    "本喵宣布，你是本年度最佳铲屎官！",
+    "本喵在线营业，点一下，喵一声！",
+    "喵！你今天摸鱼被我抓到了吧！",
+    "本喵的梦想是：小鱼干自由！",
+    "喵喵拳警告！第三次！",
+    "本喵今天心情超好，随便你戳！",
+  ],
+  // 小狗
+  dog: [
+    "汪汪！人家也是有脾气的！",
+    "汪！本汪可是有尊严的！",
+    "你这么喜欢我，不如给我根骨头？",
+    "汪汪汪？你是有多闲呀～",
+    "本汪今天心情好，饶了你！",
+    "点我可以，记得给我带根骨头！",
+    "汪生艰难，还要被你戳……",
+    "本汪困了，戳我不如给我铺个狗窝～",
+    "你是不是忘了给狗狗准备狗粮？",
+    "点我点到天荒地老，我也是只狗～",
+    "警告！本汪电量不足，请投喂骨头！",
+    "本汪掐指一算，你今天会摸鱼一整天！",
+    "再点，我就使出祖传的汪汪拳！",
+    "汪～今天的你，比昨天更爱戳我了！",
+    "你这鼠标，比飞盘还烦人！",
+    "本汪宣布，你是本年度最佳铲屎官！",
+    "本汪在线营业，点一下，汪一声！",
+    "汪！你今天摸鱼被我抓到了吧！",
+    "本汪的梦想是：骨头自由！",
+    "汪汪拳警告！第三次！",
+    "本汪今天心情超好，随便你戳！",
+  ],
+  // Tomoyo（小女孩）
+  tomoyo: [
+    "哼～人家也是有脾气的！",
+    "呜～我可是有尊严的！",
+    "你这么喜欢我，不如给我颗糖果？",
+    "诶诶诶？你是有多闲呀～",
+    "本小姐今天心情好，饶了你！",
+    "点我可以，记得给我带颗糖果！",
+    "人生艰难，还要被你戳……",
+    "我困啦，戳我不如给我盖被子～",
+    "你是不是忘了给小可爱准备零食？",
+    "点我点到天荒地老，我也还是我～",
+    "警告！本小姐电量不足，请投喂糖果！",
+    "本小姐掐指一算，你今天会摸鱼一整天！",
+    "再点，我就使出祖传的连环巴掌！",
+    "诶～今天的你，比昨天更爱戳我了！",
+    "你这鼠标，比作业还烦人！",
+    "本小姐宣布，你是本年度最佳铲屎官！",
+    "本小姐在线营业，点一下，笑一个！",
+    "嘿嘿！你今天摸鱼被我抓到了吧！",
+    "本小姐的梦想是：糖果自由！",
+    "连环巴掌警告！第三次！",
+    "本小姐今天心情超好，随便你戳！",
+  ],
+  // BSD（小恶魔）
+  bsd: [
+    "嘿～人家也是有脾气的！",
+    "哼哼！我可是有尊严的！",
+    "你这么喜欢我，不如给我点能量？",
+    "哦？你是有多闲呀～",
+    "本尊今天心情好，饶了你！",
+    "点我可以，记得给我充点电！",
+    "代码都写完了吗？还戳我……",
+    "本尊困了，戳我不如让我休眠～",
+    "你是不是忘了给系统打补丁？",
+    "点我点到天荒地老，我也还是我～",
+    "警告！本尊电量不足，请连接电源！",
+    "本尊掐指一算，你今天会摸鱼一整天！",
+    "再点，我就使出祖传的 fork 攻击！",
+    "嘿～今天的你，比昨天更爱戳我了！",
+    "你这鼠标，比 segfault 还烦人！",
+    "本尊宣布，你是本年度最佳 root！",
+    "本尊在线运行，点一下，回一句！",
+    "嘿！你今天摸鱼被我抓到了吧！",
+    "本尊的梦想是：uptime 100%！",
+    "kernel panic 警告！第三次！",
+    "本尊今天状态超稳，随便你戳！",
+  ],
+};
+
+// 获取「俏皮话」池：通用 + 当前形象专属
+function getWittyPool() {
+  return wittyCommon.concat(wittyByType[typeKey()] || []);
+}
+
+// 精灵图坐标表（256×128 = 8列×4行，每格32×32）
+const spriteSets = {
+  idle: [[-3, -3]],
+  alert: [[-7, -3]],
+  scratchSelf: [
+    [-5, 0],
+    [-6, 0],
+    [-7, 0],
+  ],
+  scratchWallN: [
+    [0, 0],
+    [0, -1],
+  ],
+  scratchWallS: [
+    [-7, -1],
+    [-6, -2],
+  ],
+  scratchWallE: [
+    [-2, -2],
+    [-2, -3],
+  ],
+  scratchWallW: [
+    [-4, 0],
+    [-4, -1],
+  ],
+  ear: [
+    [-3, -3],
+    [-7, 0],
+  ],
+  tired: [[-3, -2]],
+  sleeping: [
+    [-2, 0],
+    [-2, -1],
+  ],
+  N: [
+    [-1, -2],
+    [-1, -3],
+  ],
+  NE: [
+    [0, -2],
+    [0, -3],
+  ],
+  E: [
+    [-3, 0],
+    [-3, -1],
+  ],
+  SE: [
+    [-5, -1],
+    [-5, -2],
+  ],
+  S: [
+    [-6, -3],
+    [-7, -2],
+  ],
+  SW: [
+    [-5, -3],
+    [-6, -1],
+  ],
+  W: [
+    [-4, -2],
+    [-4, -3],
+  ],
+  NW: [
+    [-1, 0],
+    [-1, -1],
+  ],
+};
+
+function setSprite(name, frame) {
+  // 空方向（鼠标在猫附近，八方向判定全不满足）时回退到待机帧，避免读到 undefined
+  if (!name || !spriteSets[name]) name = "idle";
+  const sprite = spriteSets[name][frame % spriteSets[name].length];
+  nekoEl.value.style.backgroundPosition = `${sprite[0] * SIZE}px ${sprite[1] * SIZE}px`;
+}
+
+function resetIdleAnimation() {
+  idleAnimation = null;
+  idleAnimationFrame = 0;
+}
+
+function idle() {
+  idleTime += 1;
+
+  // 降低待机动画触发频率：待机较久（约 3 秒，30 帧）才可能随机触发，
+  // 且概率降到 0.3%/帧，避免「挠痒→睡觉→挠痒」频繁乱切
+  if (
+    idleTime > 30 &&
+    Math.floor(Math.random() * 300) === 0 &&
+    idleAnimation == null
+  ) {
+    const availableIdleAnimations = ["sleeping", "scratchSelf"];
+    if (nekoPosX < 32) availableIdleAnimations.push("scratchWallW");
+    if (nekoPosY < 32) availableIdleAnimations.push("scratchWallN");
+    if (nekoPosX > window.innerWidth - 32) availableIdleAnimations.push("scratchWallE");
+    if (nekoPosY > window.innerHeight - 32) availableIdleAnimations.push("scratchWallS");
+    idleAnimation =
+      availableIdleAnimations[Math.floor(Math.random() * availableIdleAnimations.length)];
+  }
+
+  switch (idleAnimation) {
+    case "sleeping":
+      // 精简入睡动画：直接进入睡眠帧循环，跳过 ear/scratchSelf/tired 那段
+      // 多朝向前奏帧，避免「上下左右乱播放」的抖动
+      setSprite("sleeping", Math.floor(idleAnimationFrame / 4));
+      if (idleAnimationFrame > 500) resetIdleAnimation();
+      break;
+    case "scratchWallN":
+    case "scratchWallS":
+    case "scratchWallE":
+    case "scratchWallW":
+    case "scratchSelf":
+      setSprite(idleAnimation, idleAnimationFrame);
+      if (idleAnimationFrame > 9) resetIdleAnimation();
+      break;
+    default:
+      setSprite("idle", 0);
+      return;
+  }
+  idleAnimationFrame += 1;
+}
+
+function explodeHearts() {
+  const parent = nekoEl.value.parentElement;
+  const rect = nekoEl.value.getBoundingClientRect();
+  const scrollLeft = window.scrollX || document.documentElement.scrollLeft;
+  const scrollTop = window.scrollY || document.documentElement.scrollTop;
+  const centerX = rect.left + rect.width / 2 + scrollLeft;
+  const centerY = rect.top + rect.height / 2 + scrollTop;
+
+  for (let i = 0; i < 10; i++) {
+    const heart = document.createElement("div");
+    heart.className = "oneko-heart";
+    heart.textContent = "❤";
+    const offsetX = (Math.random() - 0.5) * 50;
+    const offsetY = (Math.random() - 0.5) * 50;
+    heart.style.left = `${centerX + offsetX - 16}px`;
+    heart.style.top = `${centerY + offsetY - 16}px`;
+    heart.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 360}deg)`;
+    parent.appendChild(heart);
+    setTimeout(() => parent.removeChild(heart), 1000);
+  }
+
+  // 连点计数：连续点击 7 次触发俏皮话
+  clickCount += 1;
+
+  // 超过 1.5 秒未点击则重置计数（视为"连点中断"）
+  if (clickResetTimer) clearTimeout(clickResetTimer);
+  clickResetTimer = setTimeout(() => {
+    clickCount = 0;
+    clickResetTimer = null;
+  }, 1500);
+
+  if (clickCount >= 7) {
+    // 触发俏皮话，重置计数
+    clickCount = 0;
+    if (clickResetTimer) {
+      clearTimeout(clickResetTimer);
+      clickResetTimer = null;
+    }
+    sayWittyLine(centerX, centerY, parent);
+  }
+}
+
+// 在宠物上方弹出一个俏皮话气泡
+function sayWittyLine(centerX, centerY, parent) {
+  const pool = getWittyPool();
+  const line = pool[Math.floor(Math.random() * pool.length)];
+  showBubble(line, centerX, centerY, parent);
+}
+
+// 通用气泡显示（自动说话和点击说话共用）
+function showBubble(line, centerX, centerY, parent) {
+  const bubble = document.createElement("div");
+  bubble.className = "oneko-bubble";
+  bubble.textContent = line;
+
+  // 气泡定位在猫的正上方
+  bubble.style.left = `${centerX}px`;
+  bubble.style.top = `${centerY - 60}px`;
+
+  parent.appendChild(bubble);
+
+  // 2.5 秒后自动消失
+  setTimeout(() => {
+    if (bubble.parentElement) bubble.parentElement.removeChild(bubble);
+  }, 2500);
+}
+
+// 通用自言自语话术（不区分形象，所有宠物共用）
+const selfTalkCommon = [
+  "今天天气真不错，适合晒晒太阳～",
+  "有点无聊，谁来陪我玩呀？",
+  "鼠标又跑哪去了？",
+  "咦，这里怎么空荡荡的？",
+  "打个哈欠……今天也好困哦。",
+  "要不要去追个蝴蝶呢？",
+  "主人什么时候回来呀～",
+  "这个角落看起来很适合打盹。",
+  "今天也要元气满满！",
+  "咦，窗外飞过一只小鸟！",
+  "不知道今晚的饭是什么呢？",
+  "发呆中……请勿打扰。",
+  "伸个懒腰好舒服。",
+  "这里待着真安心。",
+  "要不要巡视一下我的地盘？",
+  "风好轻，云好白，心情好闲～",
+  "突然想打个滚。",
+  "主人主人，看我一眼嘛！",
+  "是不是该起来活动活动了？",
+  "耳朵竖起来，听听有没有好吃的～",
+  "这个阳光的位置，我包了！",
+  "好安静呀，安静得想睡觉。",
+  "嗯……好像闻到一股香味？",
+  "闲下来的时候，最适合想事情啦。",
+  "窗外的那片云，好像一条鱼呀。",
+  "尾巴今天也很有精神呢。",
+  "要不要数数自己有几根胡须？",
+  "趴着趴着，就有点犯困了……",
+  "这个角度看世界，好像都不一样了。",
+  "好想喝一口甜甜的牛奶呀。",
+  "是谁在想我？",
+  "伸个懒腰，骨头都咔咔响～",
+  "咦，地上怎么有根头发？",
+  "安安静静待着，也挺好的。",
+  "要不要回忆一下昨天的美梦？",
+  "风从窗户缝里溜进来了，好舒服。",
+  "这个午后的光，暖洋洋的。",
+  "突然想数星星（虽然现在没有）。",
+  "待会儿会不会有人来摸摸我？",
+  "我好像越来越喜欢这个角落了。",
+  "发会儿呆，时间就溜走了。",
+  "嗯，今天也是想好吃的一天。",
+  "耳朵动一动，听听有没有脚步声。",
+  "这个姿势最舒服了，保持住！",
+  "要不要打个盹？就一下下……",
+  "好像有只小飞虫，要不要去抓？算了……",
+  "安静的时候，能听见自己的心跳。",
+  "今天也要好好休息呀。",
+  "尾巴轻轻扫过，把烦恼都扫走～",
+  "好想有个人陪我一起发呆。",
+  "这个角落，已经被我捂热啦。",
+  "舒服得想呼噜呼噜。",
+  "待着待着，就想去吃点什么。",
+  "世界那么大，我先睡一会儿。",
+  "嗯，今天的心情是慵懒的奶白色。",
+  "偶尔放空，也是一种充电。",
+  "这个午后，时间都慢下来了。",
+  "要不要再伸个懒腰？算了，就这样吧。",
+  "好想听一首轻柔的歌呀。",
+  "窗边的阳光，像棉花糖一样暖。",
+  "今天的我也很可爱呢。",
+  "发呆的时候，思绪会飞去哪里呢？",
+  "就这样安静地待着，也很好。",
+];
+
+// 各形象专属的自言自语话术
+const selfTalkByType = {
+  // 猫系：sakura / oneko / tora
+  cat: [
+    "喵……小鱼干的味道，好想再吃一次……",
+    "喵喵喵，唱首歌给自己听～",
+    "好想有一根逗猫棒呀。",
+    "吃饱了就困，这就是猫生呀～",
+    "喵～伸个懒腰好舒服。",
+    "今天的小鱼干配额用完了吗？",
+    "喵生如此多娇～",
+    "喵～今天也要做个安静的乖猫。",
+    "做只猫真好，想睡就睡。",
+    "猫的一生，就是吃和睡呀～",
+    "喵～舒服得想呼噜呼噜。",
+    "做一只慵懒的猫，是件幸福的事。",
+    "喵生三大乐事：晒太阳、吃饭、睡觉。",
+    "做猫的快乐，就是这么简单～",
+    "喵～今天的我也很可爱呢。",
+  ],
+  // 小狗
+  dog: [
+    "汪……骨头的味道，好想再啃一次……",
+    "汪汪汪，唱首歌给自己听～",
+    "好想有一根飞盘呀。",
+    "吃饱了就困，这就是汪生呀～",
+    "汪～伸个懒腰好舒服。",
+    "今天的狗粮配额用完了吗？",
+    "汪生如此多娇～",
+    "汪～今天也要做个乖巧的狗狗。",
+    "做只狗真好，想跑就跑。",
+    "狗的一生，就是玩和吃呀～",
+    "汪～舒服得想摇尾巴。",
+    "做一只快乐的狗，是件幸福的事。",
+    "汪生三大乐事：遛弯、捡球、吃饭。",
+    "做狗的快乐，就是这么简单～",
+    "汪～今天的我也很可爱呢。",
+  ],
+  // Tomoyo（小女孩）
+  tomoyo: [
+    "嗯……糖果的味道，好想再吃一颗……",
+    "啦啦啦，唱首歌给自己听～",
+    "好想有一个新发卡呀。",
+    "吃饱了就困，这就是人生呀～",
+    "嗯～伸个懒腰好舒服。",
+    "今天的零食配额用完了吗？",
+    "人生如此多娇～",
+    "嗯～今天也要做个安静的小可爱。",
+    "做个小女孩真好，想笑就笑。",
+    "我的世界，就是吃和玩呀～",
+    "嗯～舒服得想蹦蹦跳跳。",
+    "做个快乐的小女孩，是件幸福的事。",
+    "三大乐事：吃糖、画画、看动画片。",
+    "做个小可爱的快乐，就是这么简单～",
+    "嗯～今天的我也很可爱呢。",
+  ],
+  // BSD（小恶魔）
+  bsd: [
+    "嗯……内存还有不少，好想再跑个进程……",
+    "嗡嗡嗡，给自己哼首歌～",
+    "好想有个新的 fork 呀。",
+    "跑完就休眠，这就是守护进程呀～",
+    "嘿～伸个懒腰（重启一下）好舒服。",
+    "今天的 CPU 配额用完了吗？",
+    "进程如此多娇～",
+    "嘿～今天也要做个稳定的守护进程。",
+    "做个 daemon 真好，想跑就跑。",
+    "系统的命，就是 uptime 和稳定呀～",
+    "嘿～舒服得想自我重启。",
+    "做一个安静的守护进程，是件幸福的事。",
+    "三大乐事：运行、睡眠、再运行。",
+    "做 daemon 的快乐，就是这么简单～",
+    "嘿～今天的我也很稳定呢。",
+  ],
+};
+
+// 获取「自言自语」话术池：通用 + 当前形象专属
+function getSelfTalkPool() {
+  return selfTalkCommon.concat(selfTalkByType[typeKey()] || []);
+}
+
+// 判断猫当前是否在睡觉（睡觉时不自动说话）
+function isSleeping() {
+  return idleAnimation === "sleeping";
+}
+
+// 忌日（死亡纪念日）的缅怀话术，语气温柔克制
+const memorialLines = [
+  "今天是个特别的日子，我会一直记得你。",
+  "你走了，但有些东西永远留在这里。",
+  "风轻轻吹过，好像你还在身边。",
+  "我会替你好好看看这个世界。",
+  "有些想念，藏在心里，不必说出口。",
+  "愿你在另一个世界，安好。",
+  "时间会走，但记忆不会。",
+  "今天，静静地想念你。",
+  "你曾来过，这本身就是一件很美好的事。",
+  "我会记得，一直记得。",
+];
+
+// 按形象返回「拟声词」（用于把通用祝福里的口吻贴合当前宠物）
+function onomatopoeia() {
+  switch (typeKey()) {
+    case "dog":
+      return "汪";
+    case "tomoyo":
+      return "嘿嘿";
+    case "bsd":
+      return "嗡嗡";
+    default:
+      return "喵";
+  }
+}
+
+// 获取当天是否为节日/特殊日，若是则返回对应的话术（数组，可随机抽取）
+// 返回 null 表示不是特殊节日
+function getHolidayLines() {
+  const now = new Date();
+  const m = now.getMonth() + 1; // 月份 1~12
+  const d = now.getDate();
+  const wd = now.getDay(); // 0=周日
+
+  // 农历生日：农历三月廿四（按农历换算，阳历日期每年浮动）
+  // 注：默认按「正三月」计算，不包含闰三月
+  try {
+    const lunar = Solar.fromYmd(now.getFullYear(), m, d).getLunar();
+    if (lunar.getMonth() === 3 && lunar.getDay() === 24) {
+      const o = onomatopoeia();
+      return [
+        "生日快乐！🎂 又长大一岁啦，要开开心心的哦～",
+        `今天是你农历生日呀，${o}${o}${o}，许个愿吧！`,
+        `生日快乐！我给你唱首歌：${o}${o}${o}${o}${o}～`,
+        "又老……不对，又成熟一岁啦，生日快乐！",
+        "生日这天，最该吃好吃的、做喜欢的事～",
+        `${o}～今天的主角是你，生日快乐！`,
+        "祝你生日快乐，天天有好运！",
+      ];
+    }
+  } catch (e) {
+    // 农历换算失败时静默跳过，不影响其他节日判断
+  }
+
+  // 具体日期节日
+  if (m === 1 && d === 1) {
+    const o = onomatopoeia();
+    return [
+      "新年快乐！新的一年也要好好吃饭呀～",
+      `元旦啦，${o}${o}${o}，祝你好运连连！`,
+      "新的一年，愿所有美好如期而至！",
+      "元旦快乐，过去的一年辛苦啦～",
+      "新年第一天，元气满满地出发吧！",
+    ];
+  }
+  if (m === 2 && d === 14) {
+    return [
+      "情人节快乐～今天也要被爱包围哦！",
+      "今天空气中都是甜甜的味道呢。",
+      "愿你所爱之人，也在爱你～",
+      "情人节快乐，记得给自己也准备份小礼物呀！",
+      "有爱在心，每天都是情人节～",
+    ];
+  }
+  if (m === 3 && d === 8) {
+    return [
+      "妇女节快乐，向所有了不起的她们致敬～",
+      "今天，把最好的祝福送给每一位闪闪发光的她！",
+      "妇女节快乐，愿她们都被温柔以待～",
+      "致敬每一份不被定义的力量！",
+    ];
+  }
+  if (m === 3 && d === 12) {
+    return [
+      "植树节，一起种下绿色的希望吧～",
+      "种一棵树，为地球添一抹绿～",
+      "植树节快乐，愿你心里也有一片森林～",
+      "今天适合种树，也适合种下好心情～",
+    ];
+  }
+  if (m === 4 && d === 1) {
+    return [
+      "愚人节快乐！不过我可不骗人哦～",
+      "今天说啥都别太当真呀，嘿嘿。",
+      "愚人节快乐，今天整蛊要温柔一点哦～",
+      "小心！今天每句话都可能是玩笑～",
+      "祝你今天不被骗，或者被骗了也很开心！",
+    ];
+  }
+  if (m === 5 && d === 1) {
+    return [
+      "劳动节快乐，辛苦啦，记得好好休息～",
+      "五一快乐，致敬每一位努力生活的人！",
+      "劳动最光荣，休息也光荣～",
+      "假期愉快，好好给自己充充电吧～",
+    ];
+  }
+  if (m === 5 && d === 4) {
+    return [
+      "青年节快乐，愿我们都永远年轻～",
+      "五四青年节，愿你永远热血、永远向前！",
+      "青年节快乐，青春正好，未来可期～",
+      "愿你历尽千帆，归来仍是少年！",
+    ];
+  }
+  if (m === 6 && d === 1) {
+    return [
+      "儿童节快乐，愿你永葆童心！",
+      "今天谁还不是个宝宝呢～",
+      "六一快乐，记得给心里的小朋友也放个假～",
+      "愿你心里永远住着一个长不大的小孩～",
+    ];
+  }
+  if (m === 9 && d === 10) {
+    return [
+      "教师节快乐，感谢每一位辛勤的老师～",
+      "教师节快乐，谢谢那些照亮过我们的人～",
+      "桃李不言，下自成蹊，致敬每一位老师！",
+      "今天想对老师说声：您辛苦了～",
+    ];
+  }
+  if (m === 10 && d === 1) {
+    return [
+      "国庆节快乐，祝福祖国繁荣昌盛！",
+      "国庆长假，出去玩要开心哦～",
+      "盛世华诞，与国同庆！",
+      "愿山河无恙，国泰民安～",
+      "国庆快乐，好好享受这美好的假期吧！",
+    ];
+  }
+  if (m === 11 && d === 11) {
+    return [
+      "双十一啦，理性购物，捂好钱包哦～",
+      "双十一快乐，剁手要适度呀～",
+      "今天买东西，明天可能要喝西北风～",
+      "购物车里是不是已经满了？冷静冷静！",
+    ];
+  }
+  if (m === 12 && d === 24) {
+    return [
+      "平安夜快乐，愿你平平安安～",
+      "平安夜，愿你和家人平安喜乐～",
+      "今晚记得吃个苹果，讨个好彩头～",
+      "平安夜快乐，愿岁岁平安～",
+    ];
+  }
+  if (m === 12 && d === 25) {
+    return [
+      "圣诞快乐！今天会不会收到礼物呢～",
+      "圣诞快乐，愿你被温暖和幸福包围～",
+      "圣诞老人今天会不会路过你的窗边呢～",
+      "愿你的圣诞，有礼物也有爱～",
+    ];
+  }
+  if (m === 12 && d === 31) {
+    return [
+      "跨年夜啦，一起迎接新的一年吧～",
+      "明年也要开开心心哦！",
+      "跨年快乐，和过去的一年好好告别～",
+      "今晚倒数的时候，记得许个愿呀～",
+      "新的一年，愿我们都能更好！",
+    ];
+  }
+
+  // 农历节日（按公历近似，避免引入复杂农历库，用常见近似日期）
+  // 春节、中秋、端午等公历日期每年浮动，这里用常见近似区间提示
+  // 端午节（约 5月底~6月中），这里不精确匹配，只做周末提示
+
+  // 周末问候
+  if (wd === 0) {
+    return [
+      "周末啦，好好放松一下吧～",
+      "周日愉快，明天又要上班咯，今天尽情休息～",
+      "周日好呀，抓住周末的小尾巴～",
+      "周末的时光，就该慢悠悠地过～",
+      "今天适合赖床、晒太阳、发呆～",
+    ];
+  }
+  if (wd === 6) {
+    return [
+      "周末快乐，睡个懒觉也不错呀～",
+      "周六啦，把一周的疲惫都放下吧～",
+      "周末愉快，做点喜欢的事吧～",
+      "周六好呀，今天终于可以放飞自我啦～",
+      "周末到了，愿你有一整天的好心情～",
+    ];
+  }
+
+  return null;
+}
+
+// 自动自言自语：随机间隔触发，猫不在睡觉时说话
+function scheduleAutoTalk() {
+  // 随机间隔 15~40 秒（随意、但不挨得太近）
+  const delay = 15000 + Math.random() * 25000;
+  autoTalkTimerId = setTimeout(() => {
+    autoTalk();
+    scheduleAutoTalk(); // 递归安排下一次
+  }, delay);
+}
+
+function autoTalk() {
+  // 猫在睡觉时不说话
+  if (isSleeping()) return;
+
+  // 只在猫停下（待机）时说话，奔跑/追鼠标时不说话
+  if (!isIdle) return;
+
+  const el = nekoEl.value;
+  if (!el || !el.isConnected) return;
+
+  const parent = el.parentElement;
+  const rect = el.getBoundingClientRect();
+  const scrollLeft = window.scrollX || document.documentElement.scrollLeft;
+  const scrollTop = window.scrollY || document.documentElement.scrollTop;
+  const centerX = rect.left + rect.width / 2 + scrollLeft;
+  const centerY = rect.top + rect.height / 2 + scrollTop;
+
+  // 忌日（死亡纪念日）优先：当天是忌日时，说缅怀的话
+  const memorial = getDeathAnniversaryToday();
+  if (memorial && Math.random() < 0.5) {
+    const line = memorialLines[Math.floor(Math.random() * memorialLines.length)];
+    showBubble(line, centerX, centerY, parent);
+    return;
+  }
+
+  // 节假日优先：当天是节日时，一定概率说节日话术
+  const holidayLines = getHolidayLines();
+  if (holidayLines && Math.random() < 0.4) {
+    const line = holidayLines[Math.floor(Math.random() * holidayLines.length)];
+    showBubble(line, centerX, centerY, parent);
+    return;
+  }
+
+  // 30% 概率从「一言」API 获取一句随机的话（保持内容更新）
+  if (Math.random() < 0.3) {
+    fetchHitokoto(centerX, centerY, parent);
+    return;
+  }
+
+  // 其余情况：从本地话术随机取一句
+  const pool = getSelfTalkPool();
+  const line = pool[Math.floor(Math.random() * pool.length)];
+  showBubble(line, centerX, centerY, parent);
+}
+
+// 从「一言」(Hitokoto) API 获取一句随机的话
+// 失败时回退到本地话术，保证始终有话说
+function fetchHitokoto(centerX, centerY, parent) {
+  fetch("https://v1.hitokoto.cn/?c=a&c=b&c=c&c=d&encode=json")
+    .then((res) => {
+      if (!res.ok) throw new Error("bad status");
+      return res.json();
+    })
+    .then((data) => {
+      if (!data || !data.hitokoto) throw new Error("no hitokoto");
+      // 只展示内容，不拼接出处
+      let line = data.hitokoto;
+      // 过长则截断，避免气泡撑爆
+      if (line.length > 60) line = line.slice(0, 50) + "…";
+      showBubble(line, centerX, centerY, parent);
+    })
+    .catch(() => {
+      // 网络失败或接口异常时，回退到本地话术
+      const pool = getSelfTalkPool();
+      const line = pool[Math.floor(Math.random() * pool.length)];
+      showBubble(line, centerX, centerY, parent);
+    });
+}
+
+// 归一化方向：与 oneko 原版语义一致 —— direction 表示「猫朝哪个方向追鼠标」
+// diffX = nekoPosX - mousePosX，diffY = nekoPosY - mousePosY
+// 猫在鼠标下方(diffY>0) → 往上走 → "N"；猫在鼠标右边(diffX>0) → 往左走 → "W"
+function computeDirection(diffX, diffY, distance) {
+  if (distance < 1) return ""; // 几乎重合，无方向
+
+  const nx = diffX / distance;
+  const ny = diffY / distance;
+
+  let dir = "";
+  if (ny > 0.5) dir += "N"; // 猫在下方，朝上追
+  else if (ny < -0.5) dir += "S"; // 猫在上方，朝下追
+  if (nx > 0.5) dir += "W"; // 猫在右边，朝左追
+  else if (nx < -0.5) dir += "E"; // 猫在左边，朝右追
+
+  // 死区（鼠标几乎在猫正中心，方向不确定）时返回空串，由调用方决定回退，
+  // 不再在函数内部沿用上一帧方向 —— 避免「旧方向 → 反方向」的左右乱跳
+  return dir;
+}
+
+function frame() {
+  frameCount += 1;
+  const diffX = nekoPosX - mousePosX;
+  const diffY = nekoPosY - mousePosY;
+  const distance = Math.sqrt(diffX ** 2 + diffY ** 2);
+
+  // 计算当前是否贴边、以及贴的是哪面墙（鼠标仍在墙外侧方向才算"被墙挡住"）
+  const edgeMargin = 16;
+  let atWall = null;
+  if (nekoPosX <= edgeMargin && mousePosX < nekoPosX) atWall = "scratchWallW";
+  else if (nekoPosX >= window.innerWidth - edgeMargin && mousePosX > nekoPosX) atWall = "scratchWallE";
+  else if (nekoPosY <= edgeMargin && mousePosY < nekoPosY) atWall = "scratchWallN";
+  else if (nekoPosY >= window.innerHeight - edgeMargin && mousePosY > nekoPosY) atWall = "scratchWallS";
+
+  // 抓墙状态：只要还贴着同一面墙，就持续抓墙，不被移动逻辑打断（消除抖动）
+  if (atWall) {
+    // 换了一面墙 → 重置抓墙动画
+    if (scratchWallAnim !== atWall) {
+      scratchWallAnim = atWall;
+      scratchWallFrame = 0;
+    }
+    setSprite(scratchWallAnim, scratchWallFrame);
+    scratchWallFrame += 1;
+    return;
+  }
+
+  // 不在墙边 → 清空抓墙状态，恢复追鼠标
+  scratchWallAnim = null;
+  scratchWallFrame = 0;
+
+  // 待机滞回：进入待机阈值 48px，退出待机阈值 72px
+  // 阈值拉开更大间距，避免鼠标停在猫身上（人手微抖）时在临界点反复横跳
+  if (isIdle) {
+    // 待机最小持续：进入待机后至少保持 8 帧（约 0.8 秒），
+    // 即使鼠标立刻移开也不马上切回追鼠，彻底杜绝「走路→站立→走路」的快速乱跳
+    if (idleMinFrames > 0) {
+      idleMinFrames -= 1;
+      idle();
+      return;
+    }
+    if (distance < 72) {
+      idle();
+      return;
+    }
+    isIdle = false;
+  } else if (distance < 48) {
+    isIdle = true;
+    // 重新进入待机时，清零 idleTime，避免残留的 alert 顿挫在临界波动时反复触发
+    idleTime = 0;
+    // 设置待机最小持续帧数
+    idleMinFrames = 8;
+    idle();
+    return;
+  }
+
+  idleAnimation = null;
+  idleAnimationFrame = 0;
+
+  // 警觉：只有当猫确实静止待机了较久（idleTime 累积到 30 帧以上，约 3 秒）、
+  // 现在要开始追逐远处目标时，才短暂显示 alert 帧。
+  // 这样鼠标快速划过猫身上（distance 短暂 <48 又 >48）时，不会触发 alert，
+  // 避免「行走→待机→alert→行走」的画面乱跳。
+  if (idleTime > 30) {
+    setSprite("alert", 0);
+    idleTime = Math.min(idleTime, 37);
+    idleTime -= 1;
+    return;
+  }
+
+  // 八方向（带死区回退 + 方向防抖）
+  const direction = computeDirection(diffX, diffY, distance);
+
+  // 方向为空（鼠标几乎在猫正中心，方向不确定）→ 显示待机帧，不移动也不乱跳
+  if (!direction) {
+    lockedDirection = "";
+    lockedFrames = 0;
+    setSprite("idle", 0);
+    return;
+  }
+
+  // 方向防抖：方向变化后，需连续若干帧保持同一新方向才真正切换，
+  // 避免鼠标快速移动/微抖时方向在 E/W/N/S 之间单帧跳变造成「左右乱跳」
+  if (direction !== lockedDirection) {
+    if (lockedFrames < 2) {
+      // 新方向还没「站稳」，沿用上一帧锁定的方向（若还没锁定，就用当前方向）
+      lockedFrames += 1;
+      const useDir = lockedDirection || direction;
+      setSprite(useDir, frameCount);
+      // 沿用旧方向时也按旧方向移动
+      moveNeko(useDir, diffX, diffY, distance);
+      return;
+    }
+    // 新方向连续出现，正式切换
+    lockedDirection = direction;
+    lockedFrames = 0;
+  } else {
+    lockedFrames += 1;
+  }
+
+  lastDirection = direction;
+  setSprite(direction, frameCount);
+  moveNeko(direction, diffX, diffY, distance);
+
+  applyPosition();
+}
+
+// 按方向移动猫（把位置更新抽出来，供防抖分支复用）
+function moveNeko(direction, diffX, diffY, distance) {
+  nekoPosX -= (diffX / distance) * props.speed;
+  nekoPosY -= (diffY / distance) * props.speed;
+
+  nekoPosX = Math.min(Math.max(16, nekoPosX), window.innerWidth - 16);
+  nekoPosY = Math.min(Math.max(16, nekoPosY), window.innerHeight - 16);
+}
+
+function applyPosition() {
+  nekoEl.value.style.left = `${nekoPosX - 16}px`;
+  nekoEl.value.style.top = `${nekoPosY - 16}px`;
+}
+
+function onAnimationFrame(timestamp) {
+  if (!nekoEl.value.isConnected) return;
+  if (!lastFrameTimestamp) lastFrameTimestamp = timestamp;
+  if (timestamp - lastFrameTimestamp > 100) {
+    lastFrameTimestamp = timestamp;
+    frame();
+  }
+  rafId = window.requestAnimationFrame(onAnimationFrame);
+}
+
+function onMouseMove(event) {
+  mousePosX = event.clientX;
+  mousePosY = event.clientY;
+}
+
+onMounted(() => {
+  const el = nekoEl.value;
+  nekoPosX = Math.random() * (window.innerWidth - 32) + 16;
+  nekoPosY = Math.random() * (window.innerHeight - 32) + 16;
+  mousePosX = nekoPosX;
+  mousePosY = nekoPosY;
+
+  el.style.left = `${nekoPosX - 16}px`;
+  el.style.top = `${nekoPosY - 16}px`;
+
+  document.addEventListener("mousemove", onMouseMove);
+  rafId = window.requestAnimationFrame(onAnimationFrame);
+
+  // 启动自动自言自语
+  scheduleAutoTalk();
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("mousemove", onMouseMove);
+  cancelAnimationFrame(rafId);
+  // 清理自动说话定时器
+  if (autoTalkTimerId) clearTimeout(autoTalkTimerId);
+});
+</script>
+
+<style scoped>
+.oneko {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+</style>
+
+<style>
+/* 爆爱心的动画样式（全局，因为爱心是动态追加到 body 的） */
+@keyframes onekoHeartBurst {
+  0% {
+    transform: scale(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.oneko-heart {
+  position: absolute;
+  font-size: 2em;
+  animation: onekoHeartBurst 1s ease-out;
+  animation-fill-mode: forwards;
+  color: #ab9df2;
+  user-select: none;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+
+/* 俏皮话气泡 */
+.oneko-bubble {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: #ffffff;
+  color: #333333;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  white-space: normal;
+  max-width: 320px;
+  z-index: 2147483646;
+  pointer-events: none;
+  user-select: none;
+  animation: onekoBubbleIn 0.3s ease-out;
+}
+
+/* 气泡下方的小三角尾巴 */
+.oneko-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 8px 8px 0 8px;
+  border-style: solid;
+  border-color: #ffffff transparent transparent transparent;
+}
+
+@keyframes onekoBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+</style>
