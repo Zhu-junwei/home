@@ -108,11 +108,16 @@ const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
   );
 };
 
-// 获取状态数据：优先远程最新，失败再回退本地缓存
+// 获取状态数据：1 分钟内优先本地缓存，过期则请求远程，远程失败用旧缓存兜底
 const fetchStatus = async () => {
   const cached = readCache();
 
-  // 1. 优先请求远程最新数据（主动查看时始终尝试刷新）
+  // 1. 1 分钟内有缓存，直接返回（避免频繁请求远程）
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
+    return cached.data;
+  }
+
+  // 2. 缓存过期/无缓存：请求远程最新数据
   try {
     const res = await fetchWithTimeout(STATUS_URL);
     if (res.ok) {
@@ -126,12 +131,7 @@ const fetchStatus = async () => {
     // 远程失败，继续走缓存兜底
   }
 
-  // 2. 远程获取不到：若 1 分钟内有缓存，用缓存
-  if (cached && Date.now() - cached.time < CACHE_TTL) {
-    return cached.data;
-  }
-
-  // 3. 若有旧缓存（即使已过期），仍可兜底展示
+  // 3. 远程获取不到：若有旧缓存（即使已过期），仍可兜底展示
   if (cached) return cached.data;
 
   return null;
