@@ -66,6 +66,9 @@ let clickResetTimer = null;
 let autoTalkTimer = null;
 let autoTalkTimerId = null;
 
+// 当前正在显示的气泡元素（用于在宠物移动时让气泡跟随）
+let activeBubble = null;
+
 // 将 props.type 映射为话术分类键：猫系 / 小狗 / Tomoyo / BSD
 function typeKey() {
   const t = props.type || "sakura";
@@ -401,7 +404,10 @@ function explodeHearts() {
       clearTimeout(clickResetTimer);
       clickResetTimer = null;
     }
-    sayWittyLine(centerX, centerY, parent);
+    // 气泡为 fixed 视口坐标，用 rect 直接算（不加 scroll）
+    const bubbleX = rect.left + rect.width / 2;
+    const bubbleY = rect.top + rect.height / 2;
+    sayWittyLine(bubbleX, bubbleY, parent);
   }
 }
 
@@ -419,15 +425,20 @@ function showBubble(line, centerX, centerY, parent, duration = 2500) {
   bubble.className = "oneko-bubble";
   bubble.textContent = line;
 
-  // 气泡定位在宠物正上方
+  // 气泡改为 fixed 定位并挂到 body，用宠物中心坐标（视口坐标）定位，
+  // 这样宠物移动时可以在动画循环里实时更新气泡位置，实现「跟随」
   bubble.style.left = `${centerX}px`;
   bubble.style.top = `${centerY - 60}px`;
 
-  parent.appendChild(bubble);
+  document.body.appendChild(bubble);
+
+  // 记录当前气泡，供 frame() 循环跟随宠物位置
+  activeBubble = bubble;
 
   // duration 毫秒后自动消失
   setTimeout(() => {
     if (bubble.parentElement) bubble.parentElement.removeChild(bubble);
+    if (activeBubble === bubble) activeBubble = null;
   }, duration);
 }
 
@@ -809,10 +820,9 @@ function autoTalk() {
 
   const parent = el.parentElement;
   const rect = el.getBoundingClientRect();
-  const scrollLeft = window.scrollX || document.documentElement.scrollLeft;
-  const scrollTop = window.scrollY || document.documentElement.scrollTop;
-  const centerX = rect.left + rect.width / 2 + scrollLeft;
-  const centerY = rect.top + rect.height / 2 + scrollTop;
+  // 气泡为 fixed 定位（视口坐标），直接取 getBoundingClientRect 结果即可
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
 
   // 忌日（死亡纪念日）优先：当天是忌日时，说缅怀的话
   const memorial = getDeathAnniversaryToday();
@@ -1005,6 +1015,14 @@ function moveNeko(direction, diffX, diffY, distance) {
 function applyPosition() {
   nekoEl.value.style.left = `${nekoPosX - 16}px`;
   nekoEl.value.style.top = `${nekoPosY - 16}px`;
+
+  // 气泡跟随：宠物移动时，用 getBoundingClientRect 获取宠物实际视口位置，
+  // 让气泡始终保持在宠物正上方（注意 #main 有 transform:scale，不能直接用 nekoPosX/Y）
+  if (activeBubble) {
+    const rect = nekoEl.value.getBoundingClientRect();
+    activeBubble.style.left = `${rect.left + rect.width / 2}px`;
+    activeBubble.style.top = `${rect.top - 48}px`;
+  }
 }
 
 function onAnimationFrame(timestamp) {
@@ -1092,17 +1110,19 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-/* 俏皮话气泡 */
+/* 俏皮话气泡：fixed 定位（跟随宠物），半透明毛玻璃风格，与页面卡片一致 */
 .oneko-bubble {
-  position: absolute;
+  position: fixed;
   transform: translateX(-50%);
   padding: 10px 16px;
-  background: #ffffff;
-  color: #333333;
+  background: rgb(0 0 0 / 25%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgb(255 255 255 / 92%);
   font-size: 14px;
   line-height: 1.5;
   border-radius: 16px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
   white-space: normal;
   max-width: 320px;
   z-index: 2147483646;
@@ -1120,7 +1140,7 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   border-width: 8px 8px 0 8px;
   border-style: solid;
-  border-color: #ffffff transparent transparent transparent;
+  border-color: rgb(0 0 0 / 25%) transparent transparent transparent;
 }
 
 @keyframes onekoBubbleIn {
