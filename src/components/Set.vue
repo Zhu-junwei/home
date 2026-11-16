@@ -61,6 +61,24 @@
           />
         </div>
         <div class="item">
+          <span class="text">点击爱心动效</span>
+          <ElSwitch
+            v-model="onekoHeartsEnabled"
+            inline-prompt
+            :active-icon="CheckSmall"
+            :inactive-icon="CloseSmall"
+          />
+        </div>
+        <div class="item">
+          <span class="text">弹字动画</span>
+          <ElSwitch
+            v-model="onekoBubbleEnabled"
+            inline-prompt
+            :active-icon="CheckSmall"
+            :inactive-icon="CloseSmall"
+          />
+        </div>
+        <div class="item">
           <span class="text">宠物形象</span>
           <ElRadioGroup v-model="onekoType" text-color="#ffffff">
             <ElRadio value="sakura" size="large" border>樱花猫</ElRadio>
@@ -102,6 +120,8 @@ const {
   musicCoverBrightness,
   onekoType,
   onekoEnabled,
+  onekoHeartsEnabled,
+  onekoBubbleEnabled,
 } = storeToRefs(store);
 const activeName = ref("1");
 </script>

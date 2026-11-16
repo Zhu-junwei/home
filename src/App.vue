@@ -43,7 +43,15 @@
       <!-- 歌词显示 -->
       <Lyrics v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
       <!-- Oneko 像素宠物 -->
-      <Oneko v-if="store.onekoEnabled" :src="onekoSrc" :type="store.onekoType" :speed="10" :scale="1" />
+      <Oneko
+        v-if="store.onekoEnabled"
+        :src="onekoSrc"
+        :type="store.onekoType"
+        :speed="10"
+        :scale="1"
+        :hearts-enabled="store.onekoHeartsEnabled"
+        :bubble-enabled="store.onekoBubbleEnabled"
+      />
     </main>
   </Transition>
 </template>

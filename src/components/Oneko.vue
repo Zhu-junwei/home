@@ -1,5 +1,5 @@
 <template>
-  <div ref="nekoEl" class="oneko" :style="nekoStyle" @click="explodeHearts"></div>
+  <div ref="nekoEl" class="oneko" :style="nekoStyle" @click="onPetClick"></div>
 </template>
 
 <script setup>
@@ -9,7 +9,7 @@
 // 一只 32×32 的像素宠物，追着鼠标光标跑，带待机动画，点它爆爱心
 // 支持多种形象（猫/狗/Tomoyo/BSD），话术与口吻随形象自动切换
 // =====================================================================
-import { ref, onMounted, onBeforeUnmount, computed } from "vue";
+import { ref, onMounted, onBeforeUnmount, computed, watch } from "vue";
 import { Solar } from "lunar-javascript";
 import { getDeathAnniversaryToday } from "@/utils/getTime.js";
 
@@ -22,6 +22,10 @@ const props = defineProps({
   scale: { type: Number, default: 1 },
   // 宠物类型：sakura/oneko/tora/dog/tomoyo/bsd，用于区分话术口吻
   type: { type: String, default: "sakura" },
+  // 点击宠物时是否爆爱心
+  heartsEnabled: { type: Boolean, default: true },
+  // 是否允许弹出文字气泡（点击与自动说话共用）
+  bubbleEnabled: { type: Boolean, default: true },
 });
 
 const nekoEl = ref(null);
@@ -59,6 +63,8 @@ let lockedDirection = "";
 let lockedFrames = 0;
 // 待机最小持续帧数：进入待机后至少保持这么多帧，避免「走路→站立→走路」快速来回切换
 let idleMinFrames = 0;
+// 惊醒动画剩余帧数：点击睡着的宠物后，先短暂播放警觉帧，再恢复正常
+let wakeAlarmFrames = 0;
 
 // 自动自言自语：随机间隔（15~40 秒）触发一次，猫不在睡觉时说话
 let autoTalkTimer = null;
@@ -387,6 +393,23 @@ function idle() {
   idleAnimationFrame += 1;
 }
 
+// 点击宠物统一入口：先处理「睡着时被戳醒」，再播放爱心/说话
+function onPetClick() {
+  // 睡觉（含动耳朵、挠痒、打瞌睡的前奏）时被点击 → 警觉惊醒
+  if (isSleeping()) {
+    wakeAlarmFrames = 16; // 约 1.6 秒的警觉帧，够看清「被惊醒」的反应
+    resetIdleAnimation();
+    sleepDuration = 0;
+    idleTime = 0;
+    isIdle = true; // 保持停住，不要立刻弹起来追鼠标
+    idleMinFrames = 8;
+  } else {
+    // 没在睡觉：清零待机计时，避免点完立刻插入 alert 待机帧
+    idleTime = 0;
+  }
+  explodeHearts();
+}
+
 function explodeHearts() {
   const parent = nekoEl.value.parentElement;
   const rect = nekoEl.value.getBoundingClientRect();
@@ -395,18 +418,24 @@ function explodeHearts() {
   const centerX = rect.left + rect.width / 2 + scrollLeft;
   const centerY = rect.top + rect.height / 2 + scrollTop;
 
-  for (let i = 0; i < 10; i++) {
-    const heart = document.createElement("div");
-    heart.className = "oneko-heart";
-    heart.textContent = "❤";
-    const offsetX = (Math.random() - 0.5) * 50;
-    const offsetY = (Math.random() - 0.5) * 50;
-    heart.style.left = `${centerX + offsetX - 16}px`;
-    heart.style.top = `${centerY + offsetY - 16}px`;
-    heart.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 360}deg)`;
-    parent.appendChild(heart);
-    setTimeout(() => parent.removeChild(heart), 1000);
+  // 爱心动效受全局开关控制：关掉后点击不再冒爱心
+  if (props.heartsEnabled) {
+    for (let i = 0; i < 10; i++) {
+      const heart = document.createElement("div");
+      heart.className = "oneko-heart";
+      heart.textContent = "❤";
+      const offsetX = (Math.random() - 0.5) * 50;
+      const offsetY = (Math.random() - 0.5) * 50;
+      heart.style.left = `${centerX + offsetX - 16}px`;
+      heart.style.top = `${centerY + offsetY - 16}px`;
+      heart.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 360}deg)`;
+      parent.appendChild(heart);
+      setTimeout(() => parent.removeChild(heart), 1000);
+    }
   }
+
+  // 弹字开关关闭时，只惊/只爆爱心，不说话
+  if (!props.bubbleEnabled) return;
 
   // 点一下宠物就播一句俏皮话（不再要求连点多次）
   // 30% 概率用「一言」内容，其余用本地俏皮话
@@ -429,6 +458,8 @@ function sayWittyLine(centerX, centerY, parent) {
 // 通用气泡显示（自动说话和点击说话共用）
 // duration：气泡停留时长（毫秒），默认 2.5 秒；一言等较长内容可传更久
 function showBubble(line, centerX, centerY, parent, duration = 2500) {
+  // 弹字开关关闭：点击说话 / 自动说话 / 一言统一在这里拦截
+  if (!props.bubbleEnabled) return;
   // 新气泡出现前，先移除旧气泡，避免快速连续说话时多个气泡重叠、
   // 旧气泡残留在「原来的位置」不再跟随宠物
   if (activeBubble && activeBubble.parentElement) {
@@ -829,6 +860,8 @@ function scheduleAutoTalk() {
 }
 
 function autoTalk() {
+  // 弹字开关关闭：直接不自动说话（也不再请求一言接口）
+  if (!props.bubbleEnabled) return;
   // 猫在睡觉时不说话
   if (isSleeping()) return;
 
@@ -923,6 +956,14 @@ function frame() {
   const diffX = nekoPosX - mousePosX;
   const diffY = nekoPosY - mousePosY;
   const distance = Math.sqrt(diffX ** 2 + diffY ** 2);
+
+  // 被点击惊醒：先定格警觉帧一小段时间，再回到正常行为
+  if (wakeAlarmFrames > 0) {
+    wakeAlarmFrames -= 1;
+    setSprite("alert", 0);
+    applyPosition();
+    return;
+  }
 
   // 计算当前是否贴边、以及贴的是哪面墙
   // 猫中心最小到 16px（此时猫边缘正好贴墙），用 20px 的判定让猫真正贴到墙边
@@ -1106,6 +1147,18 @@ function onMouseOut(event) {
     mousePosY = (el.innerHeight || window.innerHeight) + 40; // 下墙外
   }
 }
+
+// 关闭弹字开关时，立刻移除正在显示的气泡，避免残留在屏幕上
+watch(
+  () => props.bubbleEnabled,
+  (enabled) => {
+    if (enabled) return;
+    if (activeBubble && activeBubble.parentElement) {
+      activeBubble.parentElement.removeChild(activeBubble);
+    }
+    activeBubble = null;
+  },
+);
 
 onMounted(() => {
   const el = nekoEl.value;

@@ -32,6 +32,8 @@ export const mainStore = defineStore("main", {
       musicCoverBrightness: 0.55, // 封面背景亮度（0.3~1.5）
       onekoType: "sakura", // 宠物形象：sakura/oneko/tora/dog/tomoyo/bsd
       onekoEnabled: true, // 宠物显示开关
+      onekoHeartsEnabled: true, // 点击宠物时的爱心动效开关
+      onekoBubbleEnabled: true, // 宠物弹字（气泡文字）开关，默认开启
       // 歌词共享状态（不持久化）：由 MusicPlayer 更新，Lyrics 组件订阅显示
       musicNow: {
         title: "", // 当前歌曲名
@@ -72,6 +74,6 @@ export const mainStore = defineStore("main", {
   persist: {
     key: "data",
     storage: window.localStorage,
-    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "musicEnabled", "musicFabVisible", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness", "onekoType", "onekoEnabled"],
+    paths: ["coverType", "siteStartShow", "footerBlur", "persistVersion", "wallpaperFixed", "musicEnabled", "musicFabVisible", "musicAutoPlay", "musicMode", "lyricsEnabled", "musicCoverBlur", "musicCoverBrightness", "onekoType", "onekoEnabled", "onekoHeartsEnabled", "onekoBubbleEnabled"],
   },
 });

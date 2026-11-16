@@ -902,47 +902,50 @@ const toggleCoverBg = () => {
   } catch {}
 };
 
-// 加载歌词：优先本地 lrc 文件，其次音频内嵌歌词（MP3 USLT / FLAC LYRICS）
+// 加载歌词：优先音频内嵌歌词（MP3 USLT / FLAC LYRICS / M4A ©lyr），
+// 内嵌歌词拿不到时，最后才请求同名 .lrc 文件（歌词基本都内嵌在歌曲里，能省掉这层请求）
 const loadLyrics = async (song) => {
   const musicNow = store.musicNow;
   musicNow.title = song.name;
   musicNow.lyrics = [];
   musicNow.lyricIndex = -1;
-  // 1. 尝试同名 .lrc 文件（与音频同目录、同 base 名）
-  const lrcUrl = song.src.replace(/\.\w+$/, "") + ".lrc";
-  try {
-    const res = await fetch(lrcUrl);
-    if (res.ok) {
-      const text = await res.text();
-      const lines = parseLrc(text);
-      if (lines.length > 0) {
-        musicNow.lyrics = lines;
-        return;
-      }
-    }
-  } catch {}
-  // 2. 尝试音频内嵌歌词（MP3 USLT 帧 / FLAC Vorbis LYRICS，可能是带时间轴的 LRC 文本）
+
+  // 1. 优先音频内嵌歌词（MP3 USLT 帧 / FLAC Vorbis LYRICS / M4A ilst ©lyr）
   const embedded = await extractEmbeddedLyrics(song.src);
   if (embedded) {
     // 先尝试按 LRC 解析（内嵌歌词常是带时间轴的 LRC 格式）
     const lrcLines = parseLrc(embedded);
     if (lrcLines.length > 0) {
       musicNow.lyrics = lrcLines;
-    } else {
-      // 不是 LRC，按纯文本逐行平铺（无时间高亮）
-      const plain = embedded
-        .split(/\r?\n/)
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .map((text) => {
-          const { text: main, translation } = splitBilingual(text);
-          const item = { time: -1, text: main };
-          if (translation) item.translation = translation;
-          return item;
-        });
-      if (plain.length > 0) musicNow.lyrics = plain;
+      return;
+    }
+    // 不是 LRC，按纯文本逐行平铺（无时间高亮）
+    const plain = embedded
+      .split(/\r?\n/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((text) => {
+        const { text: main, translation } = splitBilingual(text);
+        const item = { time: -1, text: main };
+        if (translation) item.translation = translation;
+        return item;
+      });
+    if (plain.length > 0) {
+      musicNow.lyrics = plain;
+      return;
     }
   }
+
+  // 2. 兜底：内嵌没有歌词时，才尝试同名 .lrc 文件（与音频同目录、同 base 名）
+  const lrcUrl = song.src.replace(/\.\w+$/, "") + ".lrc";
+  try {
+    const res = await fetch(lrcUrl);
+    if (res.ok) {
+      const text = await res.text();
+      const lines = parseLrc(text);
+      if (lines.length > 0) musicNow.lyrics = lines;
+    }
+  } catch {}
 };
 
 // 根据当前播放时间更新高亮歌词行
