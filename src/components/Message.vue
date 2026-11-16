@@ -1,35 +1,37 @@
 <template>
-  <!-- 基本信息 -->
-  <div class="message">
-    <!-- Logo -->
-    <div class="logo">
-      <img
-        class="logo-img"
-        :src="siteLogo"
-        alt="logo"
-        title="点击查看生命状态"
-        @click="handleLogoClick"
-      />
-      <div :class="{ name: true, 'text-hidden': true, long: siteName.length >= 6 }">
-        <span class="bg">{{ siteName }}</span>
-      </div>
-    </div>
-    <!-- 简介 -->
-    <div class="description cards" @click="changeBox">
-      <div class="content">
-        <Icon size="16">
-          <QuoteLeft />
-        </Icon>
-        <div class="text">
-          <p>{{ descriptionText.hello }}</p>
-          <p>{{ descriptionText.text }}</p>
+    <!-- 基本信息 -->
+    <div class="message">
+      <!-- Logo -->
+      <div class="logo">
+        <div class="logo-wrap">
+          <img
+            class="logo-img"
+            src="/images/icon/logo.svg"
+            alt="logo"
+            title="点击查看生命状态"
+            @click="handleLogoClick"
+          />
         </div>
-        <Icon size="16">
-          <QuoteRight />
-        </Icon>
+        <div :class="{ name: true, 'text-hidden': true, long: siteName.length >= 6 }">
+          <span class="bg">{{ siteName }}</span>
+        </div>
+      </div>
+      <!-- 简介 -->
+      <div class="description cards" @click="changeBox">
+        <div class="content">
+          <Icon size="16">
+            <QuoteLeft />
+          </Icon>
+          <div class="text">
+            <p>{{ descriptionText.hello }}</p>
+            <p>{{ descriptionText.text }}</p>
+          </div>
+          <Icon size="16">
+            <QuoteRight />
+          </Icon>
+        </div>
       </div>
     </div>
-  </div>
 </template>
 
 <script setup>
@@ -72,10 +74,10 @@ const STATUS_URLS = [
   "https://cdn.jsdelivr.net/gh/Zhu-junwei/Zhu-junwei/status.json",
   "https://raw.githubusercontent.com/Zhu-junwei/Zhu-junwei/main/status.json",
 ];
-const CACHE_KEY = "status-json-cache-v2"; // v2：清除历史旧缓存，强制重新拉取
+const CACHE_KEY = "status-json-cache-v2";
 const CACHE_TIME_KEY = "status-json-cache-time-v2";
-const CACHE_TTL = 1 * 60 * 1000; // 1 分钟
-const FETCH_TIMEOUT = 5000; // 远程请求超时 5 秒
+const CACHE_TTL = 1 * 60 * 1000;
+const FETCH_TIMEOUT = 5000;
 
 // 校验数据是否为有效的 status 对象
 const isValidStatus = (data) =>
@@ -118,12 +120,10 @@ const fetchWithTimeout = (url, timeout = FETCH_TIMEOUT) => {
 const fetchStatus = async () => {
   const cached = readCache();
 
-  // 1. 1 分钟内有缓存，直接返回（避免频繁请求远程）
   if (cached && Date.now() - cached.time < CACHE_TTL) {
     return cached.data;
   }
 
-  // 2. 缓存过期/无缓存：并发请求所有远程数据源，取 updated_at 最新的一个
   const results = await Promise.allSettled(
     STATUS_URLS.map(async (url) => {
       const res = await fetchWithTimeout(url);
@@ -134,7 +134,6 @@ const fetchStatus = async () => {
     })
   );
 
-  // 从成功的结果中选出 updated_at 最新的数据
   let latest = null;
   let latestTime = -Infinity;
   for (const r of results) {
@@ -149,49 +148,43 @@ const fetchStatus = async () => {
   }
 
   if (latest) {
-    writeCache(latest); // 更新缓存
+    writeCache(latest);
     return latest;
   }
 
-  // 3. 远程全部获取不到：若有旧缓存（即使已过期），仍可兜底展示
   if (cached) return cached.data;
 
   return null;
 };
 
-// 防止快速双击/连点导致的异步竞态：标记一次"打开生命状态"的进行状态
+// 防止快速双击/连点导致的异步竞态
 let openingStatus = false;
 
 const handleLogoClick = async () => {
-  // 当前正显示生命状态时，点击则关闭盒子
   if (store.boxOpenState && store.boxContentType === "status") {
     store.boxOpenState = false;
     return;
   }
 
-  // 已有一次"打开生命状态"正在进行，忽略本次点击（防连点竞态）
   if (openingStatus) return;
   openingStatus = true;
   let data = null;
   try {
-    // 获取生命状态 JSON 并展示（优先远程最新）
     data = await fetchStatus();
   } finally {
     openingStatus = false;
   }
-  if (!data) return; // 完全获取不到时静默不展示
+  if (!data) return;
 
   store.statusData = data;
   store.boxContentType = "status";
   store.boxOpenState = true;
 
-  // 若已故，注册死亡纪念日并立即检测是否触发默哀
   if (data.status !== "alive" && data.death_date) {
     registerDeathAnniversary(data.death_date, data.name);
     checkDays();
   }
 };
-
 </script>
 
 <style lang="scss" scoped>
@@ -202,31 +195,47 @@ const handleLogoClick = async () => {
     align-items: center;
     animation: fade 0.5s;
     max-width: 460px;
-    transform: scale(1);
-    transition: transform 0.3s;
-    &:hover {
-      transform: scale(1.02);
-    }
-    &:active {
-      transform: scale(0.98);
+    .logo-wrap {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      flex-shrink: 0;
     }
     .logo-img {
       border-radius: 50%;
-      width: 120px;
       cursor: pointer;
+      transform: scale(1);
+      transition: transform 0.3s, filter 0.3s;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 120px;
+      height: 120px;
+      &:hover {
+        transform: scale(1.02);
+      }
+      &:active {
+        transform: scale(0.98);
+      }
     }
     .name {
       width: 100%;
       padding-left: 40px;
       transform: translateY(-8px);
+      pointer-events: none;
 
       .bg {
         font-size: 4rem;
       }
     }
     @media (max-width: 768px) {
+      .logo-wrap {
+        width: 100px;
+        height: 100px;
+      }
       .logo-img {
         width: 100px;
+        height: 100px;
       }
       .name {
         height: 128px;
@@ -241,8 +250,13 @@ const handleLogoClick = async () => {
       justify-content: center;
       gap: 12px;
 
+      .logo-wrap {
+        width: 88px;
+        height: 88px;
+      }
       .logo-img {
         width: 88px;
+        height: 88px;
         flex-shrink: 0;
       }
 
@@ -253,6 +267,7 @@ const handleLogoClick = async () => {
         transform: none;
         display: flex;
         align-items: center;
+        pointer-events: none;
 
         .bg {
           font-size: 2.5rem;

@@ -162,9 +162,9 @@ export default defineConfig(({ mode }) => {
           background_color: "#424242",
           icons: [
             {
-              src: "/images/icon/logo.png",
+              src: "/images/icon/logo.svg",
               sizes: "261x256",
-              type: "image/png",
+              type: "image/svg+xml",
               purpose: "any",
             },
             {
