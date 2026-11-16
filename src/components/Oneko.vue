@@ -987,8 +987,8 @@ function frame() {
       scratchWallAnim = atWall;
       scratchWallFrame = 0;
     }
-    // 抓墙 2 帧，每 4 帧切一张，避免每帧翻页造成滚动感
-    setSprite(scratchWallAnim, Math.floor(scratchWallFrame / 4));
+    // 抓墙 2 帧，每 2 帧切一张，动作更流畅
+    setSprite(scratchWallAnim, Math.floor(scratchWallFrame / 2));
     scratchWallFrame += 1;
     return;
   }
