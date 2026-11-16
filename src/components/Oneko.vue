@@ -358,25 +358,29 @@ function idle() {
     // 完整入睡前奏：动耳朵 → 挠痒 → 打瞌睡 → 睡着（四段全保留，不做删减）。
     // 之前「画面左右/上下移动」的根因不是这些帧，而是全局 *:hover 的
     // transition 让 background-position 在两帧之间做补间滑动（见 .oneko 样式）。
-    case "sleep":
-      if (idleAnimationFrame < 10) {
-        // 阶段 1：动耳朵（ear 两帧，每帧停留 5 帧，约 0.5 秒）
+    case "sleep": {
+      // 樱花猫：动耳朵延长到 30 帧（约 3 秒），循环 6 次，其余形象保持原 10 帧
+      const earEnd = props.type === "sakura" ? 30 : 10;
+      const preludeEnd = props.type === "sakura" ? 65 : 45;
+      if (idleAnimationFrame < earEnd) {
+        // 阶段 1：动耳朵（ear 两帧，每 5 帧切换）
         setSprite("ear", Math.floor(idleAnimationFrame / 5));
-      } else if (idleAnimationFrame < 30) {
+      } else if (idleAnimationFrame < earEnd + 20) {
         // 阶段 2：挠痒（scratchSelf 三帧循环，约 2 秒）
-        setSprite("scratchSelf", idleAnimationFrame - 10);
-      } else if (idleAnimationFrame < 45) {
+        setSprite("scratchSelf", idleAnimationFrame - earEnd);
+      } else if (idleAnimationFrame < preludeEnd) {
         // 阶段 3：打瞌睡（tired 单帧，停顿约 1.5 秒）
         setSprite("tired", 0);
       } else if (idleAnimationFrame < sleepDuration) {
         // 阶段 4：睡着（sleeping 两帧交替，每 3 帧切一张，自然的呼吸起伏）
-        setSprite("sleeping", Math.floor((idleAnimationFrame - 45) / 3));
+        setSprite("sleeping", Math.floor((idleAnimationFrame - preludeEnd) / 3));
       } else {
         // 睡够本次随机时长后自然醒来
         resetIdleAnimation();
         return;
       }
       break;
+    }
     case "scratchWallN":
     case "scratchWallS":
     case "scratchWallE":
