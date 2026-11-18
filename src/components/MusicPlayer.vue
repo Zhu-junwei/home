@@ -1549,7 +1549,16 @@ window.addEventListener("touchend", onUp);
   padding: 14px 16px;
   color: #eee;
   overflow: hidden;
-  will-change: transform;
+  /* 必须显式关闭过渡：全局 `*:hover { transition: all 0.3s }` 会让被手指点过的面板
+     （移动端 :hover 会一直粘住）对所有属性套上 0.3s 过渡。拖球时每帧写
+     panel.style.transform 都会变成一段新的 0.3s 补间动画，动画永远跑不完，
+     于是拖动又慢又跟手差；重新点一次悬浮球、hover 移走后才会恢复顺滑。
+     面板本身没有任何需要的过渡效果，直接关掉。scoped 样式带 [data-v-*] 属性
+     选择器，特异性高于全局 *:hover，可稳定覆盖。 */
+  transition: none;
+  /* 不再使用 will-change: transform：它强制面板创建独立 GPU 合成层，
+     嵌套在其中的播放列表滚动时需要额外的合成步骤，移动端容易导致卡顿。
+     拖球时的 transform 动画由 applyDragTransform 直接操作 DOM，不需要这个提示。 */
 }
 
 /* 拖拽悬浮球期间：临时降低面板高开销渲染（封面旋转动画），
@@ -1839,6 +1848,11 @@ window.addEventListener("touchend", onUp);
   overflow-y: auto;
   border-top: 1px solid rgb(255 255 255 / 10%);
   padding-top: 6px;
+
+  // iOS 惯性滚动：必须加在 overflow 容器上，否则列表滚动像鼠标滚轮（无惯性、不流畅）
+  -webkit-overflow-scrolling: touch;
+  // 提示浏览器此元素滚动位置会变化，让浏览器提前优化滚动合成
+  will-change: scroll-position;
 
   // 自定义半透明滚动条，不影响下方封面背景
   scrollbar-width: thin;
