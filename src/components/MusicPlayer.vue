@@ -1055,6 +1055,10 @@ const onDragStart = (e) => {
   dragStartY = p.y;
   startPosX = pos.x;
   startPosY = pos.y;
+  // 初始化 pendingX/Y 为起始位置，防止用户只点击不拖拽时
+  // onDragEnd 用未更新的 pendingX=0/pendingY=0 把按钮夹到左上角
+  pendingX = startPosX;
+  pendingY = startPosY;
   isDragging.value = true;
 };
 
