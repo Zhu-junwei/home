@@ -1001,16 +1001,18 @@ const savePos = () => {
 
 // 面板定位：面板固定贴在悬浮球左上方（pos），随球移动，不做换侧翻转
 // 面板用 transform 平移定位（GPU 合成，不触发 layout/paint），拖球时实时跟随不卡顿
-// 面板底边与球顶之间的垂直间距（原来球和面板是斜着贴的，看着远，这里收紧）
-const PANEL_GAP = 8;
+// 球与面板之间的间距（横向：面板右边缘到球左边缘；纵向：面板底边到球顶）
+// 取负值：面板以「右下角」贴球，而球是圆形，其外接方框的左下/左上角是空白，
+// 让面板角部略微压进球的外接框（约 6px），面板角才正好贴着圆的边缘，视觉上真正贴合。
+const PANEL_GAP = -6;
 
 const panelStyle = computed(() => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  // 面板右边缘与悬浮球右边缘对齐：面板正对球的正上方，不再斜向右上偏半个球径
-  const right = vw - (pos.x + FAB_SIZE);
-  // 面板底边到屏幕底：底边 = 球顶 - PANEL_GAP
+  // 球位于面板右下角：面板右边缘 = 球左边缘 - PANEL_GAP
+  const right = vw - pos.x + PANEL_GAP;
+  // 面板底边 = 球顶 - PANEL_GAP
   const bottom = vh - pos.y + PANEL_GAP;
 
   // 面板始终贴球，不做换侧/超屏约束（允许面板超出浏览器，仅保证悬浮球在可视区内）
@@ -1075,10 +1077,10 @@ const applyDragTransform = () => {
   if (fab) fab.style.transform = `translate(${pendingX}px, ${pendingY}px)`;
   const panel = panelEl.value;
   if (panel) {
-    // 面板定位逻辑与 panelStyle 一致：右边缘对齐球右边缘，贴在球正上方
+    // 面板定位逻辑与 panelStyle 一致：球位于面板右下角
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const right = vw - (pendingX + FAB_SIZE);
+    const right = vw - pendingX + PANEL_GAP;
     const bottom = vh - pendingY + PANEL_GAP;
     panel.style.transform = `translate(${-right}px, ${-bottom}px)`;
   }
