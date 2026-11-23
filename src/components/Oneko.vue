@@ -365,8 +365,8 @@ function idle() {
         // 阶段 1：动耳朵（ear 两帧，每 5 帧切换）
         setSprite("ear", Math.floor(idleAnimationFrame / 5));
       } else if (idleAnimationFrame < earEnd + 20) {
-        // 阶段 2：挠痒（scratchSelf 三帧循环，约 2 秒）
-        setSprite("scratchSelf", idleAnimationFrame - earEnd);
+        // 阶段 2：挠痒（scratchSelf 两帧，每帧停留 2 拍，约 2 秒）
+        setSprite("scratchSelf", Math.floor((idleAnimationFrame - earEnd) / 2));
       } else if (idleAnimationFrame < preludeEnd) {
         // 阶段 3：打瞌睡（tired 单帧，停顿约 1.5 秒）
         setSprite("tired", 0);
