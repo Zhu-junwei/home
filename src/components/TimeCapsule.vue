@@ -21,6 +21,7 @@
       <!-- 建站日期 -->
       <div v-if="store.siteStartShow" class="capsule-item start">
         <div class="item-title">{{ startDateText }}</div>
+        <div class="start-date">{{ startDateDate }}</div>
       </div>
     </div>
   </div>
@@ -39,9 +40,19 @@ const store = mainStore();
 const timeData = ref(getTimeCapsule());
 const startDate = ref(import.meta.env.VITE_SITE_START);
 const timeInterval = ref(null);
-const startDateText = computed(() =>
-  startDate.value ? siteDateStatistics(new Date(startDate.value)) : null,
+const startDateObj = computed(() =>
+  startDate.value ? new Date(startDate.value) : null,
 );
+const startDateText = computed(() =>
+  startDateObj.value ? siteDateStatistics(startDateObj.value) : null,
+);
+const startDateDate = computed(() => {
+  if (!startDateObj.value) return null;
+  const d = startDateObj.value;
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `始于 ${d.getFullYear()}年${m}月${day}日`;
+});
 
 const updateCapsule = () => {
   timeData.value = getTimeCapsule();
@@ -113,6 +124,12 @@ onBeforeUnmount(() => {
           justify-content: center;
           opacity: 0.8;
           font-size: 0.85rem;
+          margin-bottom: 4px;
+        }
+        .start-date {
+          text-align: center;
+          opacity: 0.55;
+          font-size: 0.78rem;
         }
       }
     }
