@@ -435,8 +435,9 @@ const extractMp3Lyrics = async (url) => {
         if (!bodyRes.ok) return null;
         const body = new Uint8Array(await bodyRes.arrayBuffer());
         // 解析帧体：返回解码后的文本（可能为 null）
+        // USLT 是标准歌词帧，无论有无时间轴都应接受；TXXX 需通过 isLyricsLike 判断
         const text = decodeTextFrame(body, id);
-        if (text && isLyricsLike(text)) return text;
+        if (text && (id === "USLT" || isLyricsLike(text))) return text;
       }
       pos += 10 + frameSize;
     }
