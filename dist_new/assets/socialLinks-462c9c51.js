@@ -1,0 +1,1 @@
+const i=[{name:"Github",icon:"/images/icon/github.svg",tip:"去 Github 看看",url:"https://github.com/zhu-junwei"},{name:"博客园",icon:"/images/icon/cnblogs.svg",tip:"博客园",url:"https://www.cnblogs.com/zjw-blog"},{name:"Email",icon:"/images/icon/email.png",tip:"来封 Email ~",url:"mailto:zjw@900198.xyz"}];export{i as default};
