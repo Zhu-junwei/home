@@ -111,9 +111,9 @@ const fetchStatus = async () => {
 };
 
 // 预加载：页面挂载后直接拉取，不阻塞 UI（async 不阻塞）
-const preloadStatus = () => {
-  // 直接调用，不等空闲，确保尽早发出请求
-  fetchStatus().catch(() => {});
+// 返回 data 或 null
+const preloadStatus = async () => {
+  return await fetchStatus();
 };
 
 export { STATUS_URLS, fetchStatus, preloadStatus, readCache, writeCache, isValidStatus };

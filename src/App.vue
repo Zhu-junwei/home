@@ -124,11 +124,10 @@ const getWidth = () => {
 const loadComplete = () => {
   nextTick(() => {
     // 若本地缓存的生命状态为已故，注册死亡纪念日
+    // 默哀提示由 main.js 预加载统一触发，此处不重复调用 checkDays
     if (store.statusData && store.statusData.status !== "alive" && store.statusData.death_date) {
       registerDeathAnniversary(store.statusData.death_date, store.statusData.name);
     }
-    // 默哀模式
-    checkDays();
   });
 };
 

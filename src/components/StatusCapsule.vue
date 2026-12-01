@@ -50,7 +50,7 @@
         </div>
       </template>
 
-      <!-- 已故：仅显示天数 -->
+      <!-- 已故 -->
       <template v-else>
         <div class="status-item">
           <span class="label">去世日期</span>
@@ -63,6 +63,11 @@
         <div class="status-item">
           <span class="label">已故天数</span>
           <span class="value">{{ deathDays }} 天</span>
+        </div>
+        <!-- 忌日倒计时：进入纪念范围后显示 -->
+        <div v-if="anniversaryCountdown" class="status-item">
+          <span class="label">纪念</span>
+          <span class="value">{{ anniversaryCountdownText }}</span>
         </div>
         <div class="status-item">
           <span class="label">原因</span>
@@ -169,6 +174,72 @@ const deathDays = computed(() => {
   const today = new Date();
   const diff = Math.floor((today - death) / (24 * 60 * 60 * 1000));
   return Math.max(0, diff);
+});
+
+// 已故：忌日倒计时
+// 纪念范围随去世年份变化：1 年→7 天，3 年→3 天，7 年+→1 天
+// 忌日 = 去世日期的月日，每年一次
+const anniversaryData = computed(() => {
+  if (!data.value || data.value.status !== "alive" || !data.value.death_date) return null;
+  const death = new Date(data.value.death_date);
+  const today = new Date(now.value);
+
+  // 计算已故年数
+  let yearsSinceDeath = today.getFullYear() - death.getFullYear();
+  if (today.getMonth() < death.getMonth() ||
+      (today.getMonth() === death.getMonth() && today.getDate() < death.getDate())) {
+    yearsSinceDeath--;
+  }
+  yearsSinceDeath = Math.max(0, yearsSinceDeath);
+
+  // 根据年数确定纪念范围
+  let memorialRange;
+  if (yearsSinceDeath >= 7) memorialRange = 1;
+  else if (yearsSinceDeath >= 3) memorialRange = 3;
+  else memorialRange = 7;
+
+  // 今年的忌日
+  const thisYearAnniversary = new Date(today.getFullYear(), death.getMonth(), death.getDate());
+  let nextAnniversary;
+  if (thisYearAnniversary >= today) {
+    nextAnniversary = thisYearAnniversary;
+  } else {
+    nextAnniversary = new Date(today.getFullYear() + 1, death.getMonth(), death.getDate());
+  }
+
+  const diffMs = nextAnniversary.getTime() - today.getTime();
+  const diffDays = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+
+  return { days: diffDays, total: diffMs, range: memorialRange, years: yearsSinceDeath };
+});
+
+const anniversaryCountdown = computed(() => {
+  const d = anniversaryData.value;
+  if (!d || d.days > d.range) return null;
+  return { days: d.days, total: d.total, range: d.range };
+});
+
+const anniversaryCountdownText = computed(() => {
+  const c = anniversaryCountdown.value;
+  if (!c) return "";
+  if (c.days <= 0) return "今天";
+  if (c.days === 1) return "明天";
+  return `${c.days}天`;
+});
+
+const anniversaryProgress = computed(() => {
+  const c = anniversaryCountdown.value;
+  if (!c) return 100;
+  const maxMs = c.range * 24 * 60 * 60 * 1000;
+  const remaining = Math.min(c.total, maxMs);
+  return Math.max(0, Math.min(100, Math.round((remaining / maxMs) * 100)));
+});
+
+const anniversaryProgressColor = computed(() => {
+  const p = anniversaryProgress.value;
+  if (p > 50) return "#67c23a";
+  if (p > 20) return "#e6a23c";
+  return "#f56c6c";
 });
 
 const formatDateTime = (iso) => {

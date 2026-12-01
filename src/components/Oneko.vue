@@ -12,6 +12,8 @@
 import { ref, onMounted, onBeforeUnmount, computed, watch } from "vue";
 import { Solar } from "lunar-javascript";
 import { getDeathAnniversaryToday } from "@/utils/getTime.js";
+import { mainStore } from "@/store";
+const store = mainStore();
 
 const props = defineProps({
   // 精灵图 URL（可换成 /oneko/dog.gif 等）
@@ -441,9 +443,24 @@ function explodeHearts() {
   if (!props.bubbleEnabled) return;
 
   // 点一下宠物就播一句俏皮话（不再要求连点多次）
-  // 30% 概率用「一言」内容，其余用本地俏皮话
   const bubbleX = rect.left + rect.width / 2;
   const bubbleY = rect.top + rect.height / 2;
+
+  // 忌日/纪念范围内：点击优先说悼念的话
+  const memorial = getDeathAnniversaryToday();
+  const countdown = getMemorialCountdown();
+  if (memorial && Math.random() < 0.6) {
+    const line = memorialLines[Math.floor(Math.random() * memorialLines.length)];
+    showBubble(line, bubbleX, bubbleY, parent);
+    return;
+  }
+  if (countdown && Math.random() < 0.45) {
+    const line = memorialCountdownLines[Math.floor(Math.random() * memorialCountdownLines.length)];
+    showBubble(line, bubbleX, bubbleY, parent);
+    return;
+  }
+
+  // 30% 概率用「一言」内容，其余用本地俏皮话
   if (Math.random() < 0.3) {
     fetchHitokoto(bubbleX, bubbleY, parent, getWittyPool());
     return;
@@ -663,6 +680,59 @@ const memorialLines = [
   "我会记得，一直记得。",
 ];
 
+// 纪念范围内的倒计时缅怀话术（忌日临近，语气更轻更含蓄）
+const memorialCountdownLines = [
+  "快到那个日子了，我心里装着你。",
+  "日子近了，想念也近了。",
+  "再过几天，就是那个特别的日子。",
+  "时间在走，对你的想念没变。",
+  "快到忌日了，安静地想念你。",
+  "日子一天天近了，你在我心里。",
+  "就快到那天了，我会记得。",
+  "临近那个日子，愿你安好。",
+  "还差几天，但想念早已抵达。",
+  "时间逼近，记忆愈发清晰。",
+];
+
+// 获取忌日倒计时信息（纪念范围内返回天数，范围外返回 null）
+// 纪念范围随已故年数变化：1 年→7 天，3 年→3 天，7 年+→1 天
+function getMemorialCountdown() {
+  const statusData = store.statusData;
+  if (!statusData || statusData.status !== "alive" || !statusData.death_date) return null;
+
+  const death = new Date(statusData.death_date);
+  const today = new Date();
+
+  // 计算已故年数
+  let yearsSinceDeath = today.getFullYear() - death.getFullYear();
+  if (today.getMonth() < death.getMonth() ||
+      (today.getMonth() === death.getMonth() && today.getDate() < death.getDate())) {
+    yearsSinceDeath--;
+  }
+  yearsSinceDeath = Math.max(0, yearsSinceDeath);
+
+  // 根据年数确定纪念范围
+  let memorialRange;
+  if (yearsSinceDeath >= 7) memorialRange = 1;
+  else if (yearsSinceDeath >= 3) memorialRange = 3;
+  else memorialRange = 7;
+
+  // 今年的忌日
+  const thisYearAnniversary = new Date(today.getFullYear(), death.getMonth(), death.getDate());
+  let nextAnniversary;
+  if (thisYearAnniversary >= today) {
+    nextAnniversary = thisYearAnniversary;
+  } else {
+    nextAnniversary = new Date(today.getFullYear() + 1, death.getMonth(), death.getDate());
+  }
+
+  const diffMs = nextAnniversary.getTime() - today.getTime();
+  const diffDays = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+
+  if (diffDays > memorialRange) return null;
+  return { days: diffDays, range: memorialRange };
+}
+
 // 按形象返回「拟声词」（用于把通用祝福里的口吻贴合当前宠物）
 function onomatopoeia() {
   switch (typeKey()) {
@@ -880,10 +950,16 @@ function autoTalk() {
   const centerX = rect.left + rect.width / 2;
   const centerY = rect.top + rect.height / 2;
 
-  // 忌日（死亡纪念日）优先：当天是忌日时，说缅怀的话
+  // 忌日（死亡纪念日）优先：当天是忌日，或在纪念范围内，说缅怀的话
   const memorial = getDeathAnniversaryToday();
+  const countdown = getMemorialCountdown();
   if (memorial && Math.random() < 0.5) {
     const line = memorialLines[Math.floor(Math.random() * memorialLines.length)];
+    showBubble(line, centerX, centerY, parent);
+    return;
+  }
+  if (countdown && Math.random() < 0.35) {
+    const line = memorialCountdownLines[Math.floor(Math.random() * memorialCountdownLines.length)];
     showBubble(line, centerX, centerY, parent);
     return;
   }

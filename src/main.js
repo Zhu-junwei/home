@@ -53,9 +53,20 @@ if ("serviceWorker" in navigator) {
 
 app.mount("#app");
 
-// 预加载生命状态：页面挂载后立即后台拉取，用户点击 Logo 时秒开
+// 预加载生命状态：页面挂载后立即后台拉取，应用页面效果（ alive / dead ）
 import { preloadStatus } from "@/composables/useStatus";
-// 等首屏渲染完再发请求，不阻塞交互
-setTimeout(() => {
-  preloadStatus();
+import { registerDeathAnniversary, checkDays } from "@/utils/getTime.js";
+
+setTimeout(async () => {
+  const data = await preloadStatus();
+  if (!data) return;
+
+  // 写入 store，供组件响应
+  store.statusData = data;
+
+  // 已故：注册死亡纪念日，触发默哀模式
+  if (data.status !== "alive" && data.death_date) {
+    registerDeathAnniversary(data.death_date, data.name);
+  }
+  checkDays();
 }, 500);
