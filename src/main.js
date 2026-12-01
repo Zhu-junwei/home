@@ -52,3 +52,10 @@ if ("serviceWorker" in navigator) {
 }
 
 app.mount("#app");
+
+// 预加载生命状态：页面挂载后立即后台拉取，用户点击 Logo 时秒开
+import { preloadStatus } from "@/composables/useStatus";
+// 等首屏渲染完再发请求，不阻塞交互
+setTimeout(() => {
+  preloadStatus();
+}, 500);

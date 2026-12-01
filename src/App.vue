@@ -57,7 +57,6 @@
 </template>
 
 <script setup>
-import { preloadStatus } from "@/composables/useStatus";
 import { checkDays, registerDeathAnniversary, getFestivalLantern, getMemorialVersion } from "@/utils/getTime.js";
 import HamburgerButton from "@icon-park/vue-next/es/icons/HamburgerButton";
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
@@ -164,9 +163,6 @@ onMounted(() => {
   const styleContent = "color: rgb(30,152,255);";
   const content = `版本: ${config.version}\n主页: ${config.home}\nGithub: ${config.github}`;
   console.info(`%c${content}`, styleContent);
-
-  // 后台预加载生命状态，用户点击 Logo 时若缓存有效则秒开
-  preloadStatus();
 });
 
 onBeforeUnmount(() => {
