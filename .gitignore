@@ -9,11 +9,13 @@ lerna-debug.log*
 
 node_modules
 dist
+dist_new
 dist-ssr
 *.local
 
 # WorkBuddy 本地工作数据
 .workbuddy/
+.workdir/
 
 # Editor directories and files
 .vscode/*
