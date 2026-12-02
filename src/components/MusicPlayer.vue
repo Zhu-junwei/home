@@ -18,17 +18,30 @@
 
     <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
     <div v-if="musicEnabled" ref="panelEl" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
-      <!-- 封面背景层：点击封面后启用，虚化铺满整个面板 -->
-      <div
-        v-if="coverBgEnabled && coverUrl"
-        class="panel-cover-bg"
-        :style="{
-          backgroundImage: `url(${coverUrl})`,
-          filter: isDragging
-            ? `brightness(${musicCoverBrightness})`
-            : `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
-        }"
-      ></div>
+      <!-- 封面背景层：原图 contain 完整显示（模糊度按设置）；列表展开时封面居中，上下留一点虚化补边 -->
+      <div v-if="coverBgEnabled && coverUrl" class="panel-cover-bg">
+        <div
+          v-if="listOpen"
+          class="cover-blur"
+          :style="{
+            backgroundImage: `url(${coverUrl})`,
+            filter: isDragging
+              ? `brightness(${musicCoverBrightness})`
+              : `blur(${blankBlur}px) brightness(${musicCoverBrightness})`,
+          }"
+        ></div>
+        <img
+          class="cover-art"
+          :src="coverUrl"
+          alt=""
+          :class="{ blurred: musicCoverBlur > 0 }"
+          :style="{
+            filter: isDragging
+              ? `brightness(${musicCoverBrightness})`
+              : `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
+          }"
+        />
+      </div>
       <div class="panel-head">
         <div
           class="disc"
@@ -194,6 +207,9 @@ const modeIndex = computed(() => {
   const i = MODES.findIndex((m) => m.key === musicMode.value);
   return i >= 0 ? i : 0;
 });
+// 列表展开后面板变高，封面按宽度放大后上下会留一条空白，用虚化封面补上；
+// 至少 12px，避免用户把模糊度设为 0 时出现一张带硬边的清晰图
+const blankBlur = computed(() => Math.max(musicCoverBlur.value, 12));
 const currentMode = computed(() => MODES[modeIndex.value]);
 
 // 切换播放模式（循环切换）
@@ -1577,16 +1593,40 @@ window.addEventListener("touchend", onUp);
   }
 }
 
-/* 封面背景层：铺满面板，轻度虚化 + 半透明遮罩（blur/brightness 由全局设置控制） */
+/* 封面背景容器：只负责定位与裁边，不铺任何底色，四周留白直接透出面板玻璃 */
 .panel-cover-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 虚化层：列表展开时铺满整个面板，避免完整封面压在列表文字上看不清 */
+.cover-blur {
+  position: absolute;
+  inset: 0;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   transform: scale(1.15); // 略放大避免 blur 边缘露白
+}
+
+/* 原图层：contain 完整显示整张封面、不裁切，留白处保持透明 */
+.cover-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  display: block;
   pointer-events: none;
+
+  /* 调了模糊度时略放大，避免 blur 把边缘糊出一圈透明缺口 */
+  &.blurred {
+    transform: scale(1.08);
+  }
 }
 
 /* 面板内容置于背景层之上 */
@@ -1640,6 +1680,8 @@ window.addEventListener("touchend", onUp);
   font-size: 0.95rem;
   font-weight: 600;
   color: #fff;
+  /* 封面背景开启时文字会压在图上/透明玻璃上，加一层淡投影保证可读性 */
+  text-shadow: 0 1px 3px rgb(0 0 0 / 45%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1886,6 +1928,8 @@ window.addEventListener("touchend", onUp);
   cursor: pointer;
   font-size: 0.82rem;
   color: rgb(255 255 255 / 70%);
+  /* 列表直接压在封面图上，加一层淡投影保证可读（不加底色，保持封面通透） */
+  text-shadow: 0 1px 3px rgb(0 0 0 / 50%);
   transition: background 0.15s;
   &:hover {
     background: rgb(255 255 255 / 8%);
