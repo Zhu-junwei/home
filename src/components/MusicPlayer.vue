@@ -18,16 +18,14 @@
 
     <!-- 迷你播放面板：独立 fixed 定位，显示前根据悬浮球位置计算 -->
     <div v-if="musicEnabled" ref="panelEl" v-show="panelOpen" class="player-panel" :class="{ dragging: isDragging }" :style="panelStyle">
-      <!-- 封面背景层：原图 contain 完整显示（模糊度按设置）；列表展开时封面居中，上下留一点虚化补边 -->
+      <!-- 封面背景层：原图 contain 完整显示（模糊度按设置）；
+           虚化层常驻铺满面板，列表展开时补上下留白、收起时补左右留白，拖拽悬浮球时也保持不变 -->
       <div v-if="coverBgEnabled && coverUrl" class="panel-cover-bg">
         <div
-          v-if="listOpen"
           class="cover-blur"
           :style="{
             backgroundImage: `url(${coverUrl})`,
-            filter: isDragging
-              ? `brightness(${musicCoverBrightness})`
-              : `blur(${blankBlur}px) brightness(${musicCoverBrightness})`,
+            filter: `blur(${blankBlur}px) brightness(${musicCoverBrightness})`,
           }"
         ></div>
         <img
@@ -36,9 +34,7 @@
           alt=""
           :class="{ blurred: musicCoverBlur > 0 }"
           :style="{
-            filter: isDragging
-              ? `brightness(${musicCoverBrightness})`
-              : `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
+            filter: `blur(${musicCoverBlur}px) brightness(${musicCoverBrightness})`,
           }"
         />
       </div>
@@ -70,6 +66,13 @@
           @pointerup="onSeekEnd"
           @pointercancel="onSeekEnd"
         >
+          <!-- 已缓存进度：铺在已播放进度下面，颜色更淡 -->
+          <div
+            v-for="(seg, i) in bufferedSegments"
+            :key="i"
+            class="progress-buffer"
+            :style="{ left: seg.left + '%', width: seg.width + '%' }"
+          ></div>
           <div class="progress-fill" :style="{ width: progress + '%' }"></div>
           <div class="progress-thumb" :style="{ left: progress + '%' }"></div>
         </div>
@@ -207,8 +210,8 @@ const modeIndex = computed(() => {
   const i = MODES.findIndex((m) => m.key === musicMode.value);
   return i >= 0 ? i : 0;
 });
-// 列表展开后面板变高，封面按宽度放大后上下会留一条空白，用虚化封面补上；
-// 至少 12px，避免用户把模糊度设为 0 时出现一张带硬边的清晰图
+// 列表展开后面板变高，封面按宽度放大后上下会留一条空白；收起时封面按高度缩放，左右会留白。
+// 两种情况都用常驻虚化层补边；至少 12px，避免用户把模糊度设为 0 时出现一张带硬边的清晰图
 const blankBlur = computed(() => Math.max(musicCoverBlur.value, 12));
 const currentMode = computed(() => MODES[modeIndex.value]);
 
@@ -1040,7 +1043,7 @@ const panelStyle = computed(() => {
 
 // 拖拽状态
 let dragging = false;
-const isDragging = ref(false); // 拖拽中标记（用于模板降低渲染开销）
+const isDragging = ref(false); // 拖拽中标记（拖拽时只关掉循环动画，虚化保持）
 let dragStartX = 0;
 let dragStartY = 0;
 let startPosX = 0;
@@ -1137,6 +1140,7 @@ const onDragEnd = () => {
   if (audio.src) {
     currentTime.value = audio.currentTime;
     syncLyric();
+    syncBuffered();
   }
 };
 
@@ -1155,6 +1159,41 @@ const progress = computed(() => {
   return Math.min(100, (currentTime.value / duration.value) * 100);
 });
 
+// ===== 已缓存进度（媒体 buffered 时间轴）=====
+// buffered 可能是多段（例如跳到未缓存位置后浏览器会另起一段），所以按段渲染，
+// 每段给出 left/width 百分比，避免把中间的未缓存空洞也画成"已缓存"
+const bufferedSegments = ref([]);
+const syncBuffered = () => {
+  if (dragging) return; // 拖拽悬浮球期间不写响应式状态，松手后由 onDragEnd 补一次
+  const d = duration.value || audio.duration;
+  if (!d || !Number.isFinite(d) || d <= 0) {
+    if (bufferedSegments.value.length) bufferedSegments.value = [];
+    return;
+  }
+  const ranges = audio.buffered;
+  const segs = [];
+  for (let i = 0; i < ranges.length; i++) {
+    const start = ranges.start(i);
+    const end = ranges.end(i);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    segs.push({
+      left: Math.max(0, Math.min(100, (start / d) * 100)),
+      width: Math.max(0, Math.min(100, ((end - start) / d) * 100)),
+    });
+  }
+  // 变化小于 0.05% 时不更新，避免 progress 事件高频触发无意义的重渲染
+  const prev = bufferedSegments.value;
+  if (
+    prev.length === segs.length &&
+    segs.every(
+      (s, i) => Math.abs(s.left - prev[i].left) < 0.05 && Math.abs(s.width - prev[i].width) < 0.05
+    )
+  ) {
+    return;
+  }
+  bufferedSegments.value = segs;
+};
+
 const volumeIcon = computed(() => (volume.value === 0 ? VolumeMute : SoundOne));
 
 const formatTime = (sec) => {
@@ -1168,6 +1207,7 @@ const load = (index) => {
   const song = playlist.value[index];
   if (!song) return;
   audio.src = song.src;
+  bufferedSegments.value = []; // 换源后旧缓存段立即清空，等新歌的 buffered 事件再补
   currentIndex.value = index;
   audio.play().catch(() => {});
   // 加载歌词
@@ -1312,7 +1352,16 @@ audio.addEventListener("timeupdate", () => {
 });
 audio.addEventListener("loadedmetadata", () => {
   duration.value = audio.duration;
+  syncBuffered();
 });
+// 已缓存进度：progress 在下载过程中持续触发；seek / 重载后 buffered 也会变，一并同步
+audio.addEventListener("progress", syncBuffered);
+audio.addEventListener("loadeddata", syncBuffered);
+audio.addEventListener("canplay", syncBuffered);
+audio.addEventListener("canplaythrough", syncBuffered);
+audio.addEventListener("seeking", syncBuffered);
+audio.addEventListener("seeked", syncBuffered);
+audio.addEventListener("durationchange", syncBuffered);
 audio.addEventListener("ended", () => {
   // 自然播放结束：按播放模式决定（单曲循环则循环当前曲）
   const idx = getNextIndex();
@@ -1548,7 +1597,7 @@ window.addEventListener("touchend", onUp);
     animation: fab-breathe 2.4s ease-in-out infinite;
   }
   &.dragging {
-    backdrop-filter: none;
+    /* 拖拽时保留毛玻璃，只加深底色让球在移动中更清晰 */
     background: rgb(0 0 0 / 55%);
     transition: none;
     animation: none;
@@ -1581,8 +1630,8 @@ window.addEventListener("touchend", onUp);
      拖球时的 transform 动画由 applyDragTransform 直接操作 DOM，不需要这个提示。 */
 }
 
-/* 拖拽悬浮球期间：临时降低面板高开销渲染（封面旋转动画），
-   封面背景层保留但去掉 blur（由内联 filter 控制），避免移动端拖动球时 GPU 重合成导致掉帧 */
+/* 拖拽悬浮球期间：只关掉高开销的循环动画（唱片旋转、频谱跳动），
+   封面虚化/毛玻璃保持原样——虚化层已独立成合成层，移动时不需要重新计算滤镜 */
 .player-panel.dragging {
   background: rgb(0 0 0 / 40%);
   .disc.spinning {
@@ -1602,14 +1651,16 @@ window.addEventListener("touchend", onUp);
   pointer-events: none;
 }
 
-/* 虚化层：列表展开时铺满整个面板，避免完整封面压在列表文字上看不清 */
+/* 虚化层：常驻铺满整个面板——列表展开时补封面上下留白，收起时补封面左右留白 */
 .cover-blur {
   position: absolute;
   inset: 0;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  transform: scale(1.15); // 略放大避免 blur 边缘露白
+  /* 略放大避免 blur 边缘露白；translateZ(0) 让虚化层独立成一个合成层，
+     拖动悬浮球移动面板时直接复用已烘焙好的模糊结果，不必逐帧重算滤镜（之前拖拽掉帧的根源） */
+  transform: scale(1.15) translateZ(0);
 }
 
 /* 原图层：contain 完整显示整张封面、不裁切，留白处保持透明 */
@@ -1723,6 +1774,17 @@ window.addEventListener("touchend", onUp);
     top: -10px;
     bottom: -10px;
   }
+}
+
+/* 已缓存进度：压在轨道底色上、已播放进度之下，用更淡的白表示"已下载但未播放" */
+.progress-buffer {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 26%);
+  /* buffered 是按块跳变的，加一点过渡让增长更顺滑 */
+  transition: left 0.2s linear, width 0.2s linear;
 }
 
 .progress-fill {
