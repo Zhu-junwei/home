@@ -66,9 +66,9 @@
           @pointerup="onSeekEnd"
           @pointercancel="onSeekEnd"
         >
-          <!-- 已缓存进度：铺在已播放进度下面，颜色更淡 -->
+          <!-- 已缓存进度：本地已有完整文件时直接画满，否则显示本次会话的 buffered 段 -->
           <div
-            v-for="(seg, i) in bufferedSegments"
+            v-for="(seg, i) in bufferBars"
             :key="i"
             class="progress-buffer"
             :style="{ left: seg.left + '%', width: seg.width + '%' }"
@@ -1159,6 +1159,34 @@ const progress = computed(() => {
   return Math.min(100, (currentTime.value / duration.value) * 100);
 });
 
+// ===== 文件级「已缓存」标记 =====
+// buffered 是「本次会话读到哪」的瞬时值，会被浏览器回收、暂停即停，没法当「本地是否已有
+// 这个文件」的指示灯。这里退一步按文件记：
+//   · 完整播完一遍（ended），或
+//   · 某次会话里 buffered 已经读到文件末尾（说明完整下载过）
+// 就记为已缓存并写进 localStorage，此后这首歌的缓存条直接画满，直到用户清掉站点数据。
+const CACHED_SONGS_KEY = "music-player-cached-songs";
+const readCachedSongs = () => {
+  try {
+    const raw = localStorage.getItem(CACHED_SONGS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((s) => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+};
+const cachedSongs = ref(readCachedSongs());
+const isCurrentCached = computed(
+  () => !!current.value.src && cachedSongs.value.includes(current.value.src)
+);
+const markCached = (src) => {
+  if (!src || cachedSongs.value.includes(src)) return;
+  cachedSongs.value = [...cachedSongs.value, src];
+  try {
+    localStorage.setItem(CACHED_SONGS_KEY, JSON.stringify(cachedSongs.value));
+  } catch {}
+};
+
 // ===== 已缓存进度（媒体 buffered 时间轴）=====
 // buffered 可能是多段（例如跳到未缓存位置后浏览器会另起一段），所以按段渲染，
 // 每段给出 left/width 百分比，避免把中间的未缓存空洞也画成"已缓存"
@@ -1181,6 +1209,10 @@ const syncBuffered = () => {
       width: Math.max(0, Math.min(100, ((end - start) / d) * 100)),
     });
   }
+  // 读到文件末尾（容差 0.5s）说明完整下载过，直接升格为「本地已缓存」
+  if (ranges.length && ranges.end(ranges.length - 1) >= d - 0.5) {
+    markCached(current.value.src);
+  }
   // 变化小于 0.05% 时不更新，避免 progress 事件高频触发无意义的重渲染
   const prev = bufferedSegments.value;
   if (
@@ -1193,6 +1225,11 @@ const syncBuffered = () => {
   }
   bufferedSegments.value = segs;
 };
+
+// 本地已有完整文件时直接画满；否则回落到本次会话的真实 buffered 段
+const bufferBars = computed(() =>
+  isCurrentCached.value ? [{ left: 0, width: 100 }] : bufferedSegments.value
+);
 
 const volumeIcon = computed(() => (volume.value === 0 ? VolumeMute : SoundOne));
 
@@ -1363,7 +1400,9 @@ audio.addEventListener("seeking", syncBuffered);
 audio.addEventListener("seeked", syncBuffered);
 audio.addEventListener("durationchange", syncBuffered);
 audio.addEventListener("ended", () => {
-  // 自然播放结束：按播放模式决定（单曲循环则循环当前曲）
+  // 自然播放结束：完整听过一遍，记为本地已缓存（缓存条之后直接画满）
+  markCached(playlist.value[currentIndex.value]?.src);
+  // 按播放模式决定下一首（单曲循环则循环当前曲）
   const idx = getNextIndex();
   load(idx);
   isPlaying.value = true;
