@@ -896,9 +896,13 @@ const writeCoverCache = async (key, mime, data) => {
   }
 };
 
+// 封面缓存版本：换了音频文件内嵌的封面后把它 +1，旧缓存自然失效（key 里带版本号）
+// v2：修正《同桌的你》等来自合辑碟的错误封面
+const COVER_CACHE_VERSION = 2;
+
 // 获取封面：优先缓存，未命中则提取并缓存
 const getCover = async (song) => {
-  const key = song.name || song.src;
+  const key = `${song.name || song.src}@v${COVER_CACHE_VERSION}`;
   const cached = await readCoverCache(key);
   if (cached && cached.data) return cached;
   const extracted = await extractCover(song.src);
