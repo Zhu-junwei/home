@@ -253,6 +253,15 @@ const coverBgEnabled = ref(
 );
 
 // ===== 歌词解析与加载 =====
+// 制作人员名单（credit）字段：内嵌 LRC 开头常带一段「作词/作曲/编曲/录音/混音…」等
+// 带时间戳的制作信息，它们不是演唱歌词，混进来会导致歌词高亮与歌声错位。这里识别并跳过。
+// 注意：只匹配「字段名 + 分隔符」结构，避免误伤正文里含这些词的歌词（如"钢琴单纯的音色"）。
+const CREDIT_FIELD_RE =
+  /^\s*(作词|作曲|编曲|制作人|制作|配唱|录音|混音|母带|吉他|低音吉他|木吉他|电吉他|钢琴|低音|贝斯|贝司|鼓|大提琴|小提琴|弦乐|和声|合音|监制|企划|发行|录音制作者权|原词|改编词|演唱|词曲|歌曲名称|歌手名称|专辑|词|曲|OP|SP|Arranger|Producer|Recording|Mixing|Guitars?|Bass|Drums?|Musicians?|Vocals?|Engineers?|Arrangement|Studio|Mastering|Background)(工程师|师|助理|棚|室|统筹|公司|经纪|编写|录音|编曲|母带|混音|制作|监制|Producer|Director|Company|Engineer|Studio)?\s*[\s:：/／]/;
+
+// 判断去掉时间标签后的文本是否是制作人员名单行
+const isCreditLine = (text) => CREDIT_FIELD_RE.test(text);
+
 // 解析 LRC 文本：返回 [{ time: 秒, text }]，按时间排序
 const parseLrc = (lrcText) => {
   const lines = [];
@@ -283,6 +292,8 @@ const parseLrc = (lrcText) => {
     if (times.length === 0) continue;
     const text = line.replace(timeTag, "").trim();
     if (!text) continue;
+    // 跳过制作人员名单行（作词/作曲/编曲/录音/混音等），它们不是演唱歌词
+    if (isCreditLine(text)) continue;
     // 双语歌词识别：原文 / 译文（如 "英文 / 中文"）
     // 用 "/" 或 "／"（全角）分隔时，拆分为 text（原文）和 translation（译文）
     const { text: main, translation } = splitBilingual(text);
@@ -830,12 +841,16 @@ const extractM4aCover = async (url) => {
 };
 
 // 将封面数据转成 blob URL
+// 与歌词同理，用加载序号防止快速切歌时旧封面结果晚到覆盖新封面
+let coverLoadSeq = 0;
 const loadCover = async (song) => {
+  const seq = ++coverLoadSeq;
   // 释放旧的 blob URL
   if (coverUrl.value) URL.revokeObjectURL(coverUrl.value);
   coverUrl.value = "";
 
   const cover = await getCover(song);
+  if (seq !== coverLoadSeq) return; // 期间已切歌，丢弃本次结果
   if (cover) {
     const blob = new Blob([cover.data], { type: cover.mime });
     coverUrl.value = URL.createObjectURL(blob);
@@ -928,14 +943,22 @@ const toggleCoverBg = () => {
 
 // 加载歌词：优先音频内嵌歌词（MP3 USLT / FLAC LYRICS / M4A ©lyr），
 // 内嵌歌词拿不到时，最后才请求同名 .lrc 文件（歌词基本都内嵌在歌曲里，能省掉这层请求）
+// 用「加载序号」防止异步竞态：快速切歌时，上一首歌较慢的读取结果会晚到，
+// 若不加校验会覆盖掉当前歌曲的歌词，导致「显示的歌词是上一首/别的歌」。
+let lyricLoadSeq = 0;
 const loadLyrics = async (song) => {
   const musicNow = store.musicNow;
+  const seq = ++lyricLoadSeq; // 本次加载的唯一序号
   musicNow.title = song.name;
   musicNow.lyrics = [];
   musicNow.lyricIndex = -1;
 
+  // 只有自己仍是最新一次加载时，才允许写入结果（否则说明期间又切了歌，结果作废）
+  const isCurrent = () => seq === lyricLoadSeq;
+
   // 1. 优先音频内嵌歌词（MP3 USLT 帧 / FLAC Vorbis LYRICS / M4A ilst ©lyr）
   const embedded = await extractEmbeddedLyrics(song.src);
+  if (!isCurrent()) return; // 期间已切歌，丢弃本次结果
   if (embedded) {
     // 先尝试按 LRC 解析（内嵌歌词常是带时间轴的 LRC 格式）
     const lrcLines = parseLrc(embedded);
@@ -964,8 +987,10 @@ const loadLyrics = async (song) => {
   const lrcUrl = song.src.replace(/\.\w+$/, "") + ".lrc";
   try {
     const res = await fetch(lrcUrl);
+    if (!isCurrent()) return;
     if (res.ok) {
       const text = await res.text();
+      if (!isCurrent()) return;
       const lines = parseLrc(text);
       if (lines.length > 0) musicNow.lyrics = lines;
     }
