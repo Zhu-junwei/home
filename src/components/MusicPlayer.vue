@@ -974,10 +974,13 @@ const loadLyrics = async (song) => {
 
 // 根据当前播放时间更新高亮歌词行
 const syncLyric = () => {
+  syncLyricWithTime(currentTime.value);
+};
+// 用指定时间同步歌词高亮（拖动悬浮球期间 currentTime 响应式值不更新，改为直接传 audio 时间）
+const syncLyricWithTime = (t) => {
   const musicNow = store.musicNow;
   const lyrics = musicNow.lyrics;
   if (!lyrics || lyrics.length === 0) return;
-  const t = currentTime.value;
   let idx = -1;
   for (let i = 0; i < lyrics.length; i++) {
     if (lyrics[i].time >= 0 && lyrics[i].time <= t) idx = i;
@@ -1331,13 +1334,23 @@ const onSeekMove = (e) => {
 };
 const onSeekEnd = () => {
   seeking = false;
+  // 拖拽结束后补一次歌词同步，确保歌词定位到最终位置
+  if (audio.src) {
+    currentTime.value = audio.currentTime;
+    syncLyric();
+  }
 };
 const applySeek = (e) => {
   if (!duration.value) return;
   const rect = e.currentTarget.getBoundingClientRect();
   let ratio = (e.clientX - rect.left) / rect.width;
   ratio = Math.min(Math.max(ratio, 0), 1);
-  audio.currentTime = ratio * duration.value;
+  const t = ratio * duration.value;
+  audio.currentTime = t;
+  // 拖动进度条时实时同步歌词：seeking 期间浏览器会暂停派发 timeupdate，
+  // 歌词高亮依赖 currentTime，这里手动同步，让歌词与进度条一起实时滚动
+  currentTime.value = t;
+  syncLyric();
 };
 
 const onVolume = (e) => {
@@ -1381,15 +1394,19 @@ const savePlayState = (name, time) => {
 
 // 音频事件
 audio.addEventListener("timeupdate", () => {
-  // 拖拽悬浮球期间，跳过 currentTime 响应式更新与歌词同步 ——
-  // 否则播放中的高频 timeupdate（每秒多次）持续触发进度条/歌词重渲染，
-  // 在移动端与拖拽的 touchmove 争抢主线程，切歌后（封面/歌词已加载，重渲染更重）拖动明显变慢
-  if (dragging) return;
-  currentTime.value = audio.currentTime;
+  const t = audio.currentTime;
+  if (dragging) {
+    // 拖拽悬浮球期间：不更新进度条相关的响应式状态（currentTime / savePlayState），
+    // 避免高频 timeupdate 与 touchmove 争抢主线程导致拖动卡顿；
+    // 但歌词同步仍要保留 —— 歌词高亮只写 pinia 里的 lyricIndex，更新极轻，
+    // 否则拖动悬浮球时歌词会「停住」不往下滚
+    syncLyricWithTime(t);
+    return;
+  }
+  currentTime.value = t;
   syncLyric();
   // 每 2 秒节流保存一次播放进度（时间戳取整，避免频繁写 localStorage）
-  const t = Math.floor(audio.currentTime);
-  if (t % 2 === 0) savePlayState(current.value.name, audio.currentTime);
+  if (Math.floor(t) % 2 === 0) savePlayState(current.value.name, t);
 });
 audio.addEventListener("loadedmetadata", () => {
   duration.value = audio.duration;
