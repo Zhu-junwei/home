@@ -10,11 +10,6 @@
     "src": "/music/大约在冬季.mp3"
   },
   {
-    "name": "胆小鬼",
-    "artist": "梁咏琪",
-    "src": "/music/胆小鬼.mp3"
-  },
-  {
     "name": "盗将行",
     "artist": "花粥",
     "src": "/music/盗将行.mp3"
@@ -253,6 +248,11 @@
     "name": "做我老婆好不好",
     "artist": "徐誉滕",
     "src": "/music/做我老婆好不好.m4a"
+  },
+  {
+    "name": "Everything's Alright",
+    "artist": "Kan R. Gao/Laura Shigihara",
+    "src": "/music/Everything's Alright.mp3"
   },
   {
     "name": "Five Hundred Miles",
