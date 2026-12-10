@@ -32,6 +32,62 @@ const stripNullRid = (text) =>
 const isJson = (response) =>
   (response.headers.get("content-type") || "").includes("application/json");
 
+const readAttr = (tag, name) => {
+  const matched = tag.match(new RegExp(`\\b${name}="([^"]*)"`, "i"));
+
+  return matched ? matched[1] : "";
+};
+
+/**
+ * 表情：把 <img class="wl-emoji"> 还原成 Markdown 图片语法。
+ *
+ * 客户端提交前会把编辑器里的 `:weibo_smile:` 直接换成
+ * `<img class="wl-emoji" src="..." alt="weibo_smile">` 一整段 HTML。
+ * 而服务端渲染 Markdown 时固定 `html: false`（markdown-it），
+ * 标签会被转义成文字，留言里就只剩一堆
+ * `&lt;img class=“wl-emoji” src=…&gt;`，表情全变成乱码。
+ *
+ * 写入前换成 `![:weibo_smile:](url)`，服务端就能正常渲染成 <img>。
+ * alt 特意带上冒号，前端用 `img[alt^=":"]` 就能认出这是表情、按行内小图标缩放。
+ */
+const emojiToMarkdown = (comment) =>
+  comment.replace(/<img\b[^>]*\bclass="wl-emoji"[^>]*>/gi, (tag) => {
+    const src = readAttr(tag, "src");
+    if (!src) return "";
+
+    const alt = readAttr(tag, "alt") || "emoji";
+
+    return `![:${alt}:](<${src}>)`;
+  });
+
+// 只动写评论的请求体，且只在真的含表情标签时才重建 Request
+const restoreEmojiPayload = async (request) => {
+  if (!["POST", "PUT", "PATCH"].includes(request.method)) return request;
+  if (!(request.headers.get("content-type") || "").includes("application/json")) return request;
+
+  let payload;
+
+  try {
+    payload = await request.clone().json();
+  } catch {
+    return request;
+  }
+
+  if (typeof payload?.comment !== "string") return request;
+
+  const comment = emojiToMarkdown(payload.comment);
+  if (comment === payload.comment) return request;
+
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+    body: JSON.stringify({ ...payload, comment }),
+  });
+};
+
 const withCleanHeaders = (response, body, status, statusText) => {
   const headers = new Headers(response.headers);
   // 正文被重新序列化了，长度和压缩信息都不再准确，交给 Workers 按实际内容处理
@@ -86,7 +142,11 @@ export default {
     }
 
     const { pathname } = new URL(request.url);
-    const response = await app.fetch(request, env, ctx);
+    // 写评论前先把表情的 HTML 还原成 Markdown（详见 emojiToMarkdown）
+    const effectiveRequest = pathname.includes("/api/comment")
+      ? await restoreEmojiPayload(request)
+      : request;
+    const response = await app.fetch(effectiveRequest, env, ctx);
 
     // 后台面板：只做一次 HTML 注入，其余原样返回
     if (/^\/ui(\/|$)/.test(pathname)) return patchAdminHtml(response);

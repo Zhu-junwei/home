@@ -61,6 +61,11 @@
             </template>
           </div>
         </div>
+
+        <!-- 点留言里的缩略图看大图（图片是 base64，开新标签不好用，就地放大更稳） -->
+        <div v-if="previewImage" class="gb-image-view" @click.self="previewImage = ''">
+          <img :src="previewImage" alt="查看大图" @click="previewImage = ''" />
+        </div>
       </div>
     </Transition>
   </Teleport>
@@ -94,12 +99,16 @@ let cardsObserver = null;
 
 // 默认浏览态：打开先看留言，点「写留言」才展开输入框
 const editorOpen = ref(false);
+// 点留言里的缩略图就地放大（base64 图片开新标签会被拦，用弹层更稳）
+const previewImage = ref("");
 
 /* ---------------- 图片上传 ---------------- */
-// 后端是 D1：一条评论就是一行，图片只能随评论以 base64 存进去，
-// 所以先在浏览器里压到 ~200KB，再交给 Waline 插进 Markdown。
-const MAX_IMAGE_BYTES = 200 * 1024;
-const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+// 后端是 D1：一条评论就是一行，图片只能随评论以 base64 存进去。
+// D1 单行有大小上限，所以两道闸：单张压到 160KB 以内，一条留言最多 2 张，
+// 这样最坏情况一行也就 400KB 左右，不会把库撑坏。
+const MAX_IMAGE_BYTES = 160 * 1024;
+const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGES_PER_COMMENT = 2;
 const MAX_IMAGE_EDGE = 1440;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
@@ -153,16 +162,25 @@ const compressImage = async (image, mime) => {
     else scale *= 0.72;
   }
 
-  throw new Error("这张图压不到 200KB 以内，换张小一点的吧");
+  throw new Error("这张图压不到 160KB 以内，换张小一点的吧");
+};
+
+// 已经插进编辑器的图片数量（Waline 先写占位再上传，所以占位也算一张）
+const insertedImageCount = () => {
+  const value = walineHost.value?.querySelector(".wl-editor")?.value || "";
+  return (value.match(/!\[[^\]]*\]\(/g) || []).length;
 };
 
 const uploadImage = async (file) => {
   if (!IMAGE_TYPES.includes(file.type)) throw new Error("只能上传 png / jpg / webp / gif 图片");
-  if (file.size > MAX_SOURCE_BYTES) throw new Error("图片太大了，请小于 12MB");
+  if (file.size > MAX_SOURCE_BYTES) throw new Error("图片太大了，请小于 8MB");
+  if (insertedImageCount() >= MAX_IMAGES_PER_COMMENT) {
+    throw new Error(`一条留言最多 ${MAX_IMAGES_PER_COMMENT} 张图`);
+  }
 
   // 小图原样上传，保留 png 透明和 gif 动图
   if (file.size <= MAX_IMAGE_BYTES) return readAsDataUrl(file);
-  if (file.type === "image/gif") throw new Error("动图请压到 200KB 以内再传");
+  if (file.type === "image/gif") throw new Error("动图请压到 160KB 以内再传");
 
   const dataUrl = await readAsDataUrl(file);
   const image = await loadImage(dataUrl);
@@ -204,6 +222,14 @@ const mountWaline = async () => {
       ],
     });
 
+    // 上传按钮的悬浮提示写清限制，别等访客选完图才被拦下来
+    const uploadLabel = walineHost.value?.querySelector('label[for="wl-image-upload"]');
+    if (uploadLabel) {
+      uploadLabel.title = `上传图片（自动压缩到 ${Math.round(
+        MAX_IMAGE_BYTES / 1024,
+      )}KB 以内，每条最多 ${MAX_IMAGES_PER_COMMENT} 张）`;
+    }
+
     // 提交成功后 Waline 会把新留言插进列表：这里自动收起输入区，回到浏览态
     // （init 返回时列表可能还没渲染完，所以监听整个宿主子树，而不是具体的 .wl-cards）
     if (walineHost.value && typeof MutationObserver !== "undefined") {
@@ -221,9 +247,18 @@ const mountWaline = async () => {
       cardsObserver.observe(walineHost.value, { childList: true, subtree: true });
     }
 
-    // 浏览态下点某条留言的「回复」：Waline 是把回复写进顶部编辑器的，
-    // 编辑器收着就会没反应，这里顺手把它展开并聚焦
+    // 留言里的插图点一下就地放大；表情（alt 带冒号 / .wl-emoji）不参与
     walineHost.value?.addEventListener("click", (event) => {
+      const image = event.target.closest?.(".wl-content img");
+      if (image) {
+        const isEmoji =
+          image.classList.contains("wl-emoji") || (image.getAttribute("alt") || "").startsWith(":");
+        if (!isEmoji) previewImage.value = image.src;
+        return;
+      }
+
+      // 浏览态下点某条留言的「回复」：Waline 是把回复写进顶部编辑器的，
+      // 编辑器收着就会没反应，这里顺手把它展开并聚焦
       if (editorOpen.value || !event.target.closest?.(".wl-reply")) return;
       editorOpen.value = true;
       nextTick(() => walineHost.value?.querySelector(".wl-editor")?.focus({ preventScroll: true }));
@@ -244,13 +279,18 @@ const toggleEditor = async () => {
 };
 
 const closeGuestbook = () => {
+  previewImage.value = "";
   store.guestbookOpen = false;
 };
 
 const onKeydown = (event) => {
-  if (event.key === "Escape" && store.guestbookOpen) {
-    closeGuestbook();
+  if (event.key !== "Escape" || !store.guestbookOpen) return;
+  // Esc 先关大图，再关面板
+  if (previewImage.value) {
+    previewImage.value = "";
+    return;
   }
+  closeGuestbook();
 };
 
 watch(
@@ -314,6 +354,43 @@ onBeforeUnmount(() => {
     width: 100%;
     max-height: 92vh;
     border-radius: 12px;
+  }
+}
+
+.gb-image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: rgb(0 0 0 / 80%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: zoom-out;
+  animation: gb-image-in 0.18s ease-out;
+
+  img {
+    max-width: 92vw;
+    max-height: 88vh;
+    border-radius: 10px;
+    box-shadow: 0 24px 70px rgb(0 0 0 / 55%);
+    cursor: zoom-out;
+  }
+
+  @media (max-width: 720px) {
+    padding: 12px;
+  }
+}
+
+@keyframes gb-image-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 
@@ -637,13 +714,34 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  // 留言里的插图：圆角，且不超过容器宽度/一张图别占满整个面板
+  // 留言里的插图：缩略图大小，圆角；点一下看大图（大图弹层见 .gb-image-view）
   :deep(.wl-content img) {
-    max-width: 100%;
-    max-height: 320px;
+    max-width: 260px;
+    max-height: 160px;
     width: auto;
     height: auto;
     border-radius: 8px;
+    cursor: zoom-in;
+    transition: filter 0.2s;
+  }
+
+  :deep(.wl-content img:hover) {
+    filter: brightness(1.08);
+  }
+
+  // 表情：Waline 自己渲染的带 .wl-emoji，服务端渲染出来的则是 alt=":name:"，
+  // 两种都按文字里的小图标处理，否则会按图片原始尺寸（64px）撑大一行
+  :deep(.wl-content img.wl-emoji),
+  :deep(.wl-content img[alt^=":"]) {
+    display: inline-block;
+    width: 1.5em;
+    height: 1.5em;
+    max-width: none;
+    max-height: none;
+    margin: 0 0.1em;
+    vertical-align: -0.28em;
+    border-radius: 0;
+    background: none;
   }
 
   :deep(.wl-empty) {
