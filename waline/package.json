@@ -1,0 +1,25 @@
+{
+  "name": "home-waline",
+  "private": true,
+  "type": "module",
+  "description": "遗站留言板后端（Waline on Cloudflare Workers + D1）",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:create": "wrangler d1 create waline",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "secret": "wrangler secret put JWT_TOKEN",
+    "deploy": "npm run db:migrate:remote && wrangler deploy",
+    "test": "node --test",
+    "db:export": "wrangler d1 export DB --remote --output backups/waline-$(date +%Y%m%d-%H%M).sql"
+  },
+  "dependencies": {
+    "@waline/worker": "0.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

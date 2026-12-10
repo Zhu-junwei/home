@@ -1,0 +1,59 @@
+# Waline 留言板后端（Cloudflare Workers + D1）
+
+站点 `900198.xyz` 的留言板服务端，评论数据存在你自己的 Cloudflare D1 里。
+代码在本仓库的 `waline/` 子目录，与主站（Vite 前端）互不干扰。
+
+- 上游模板：<https://github.com/walinejs/cloudflare-starter>
+- 关键依赖：`@waline/worker`（Worker 专用版本，不是 Node 版）
+- Worker 名：`waline`，D1 绑定名：`DB`，库名：`waline`
+
+## 首次部署（一次性，约 5 分钟）
+
+在本目录（`waline/`）执行：
+
+```bash
+# 1. 登录 Cloudflare（会打开浏览器授权，本机需要交互终端）
+npx wrangler login
+
+# 2. 建 D1 数据库，把输出的 database_id 填进 wrangler.toml
+npm run db:create
+#   → 把这行 database_id = "..." 替换掉文件里的全 0 占位
+
+# 3. 设置管理员签名密钥（至少 32 字符，务必单独存好，丢了要重设）
+#    生成一个：node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+npm run secret
+
+# 4. 先跑数据库迁移，再发布 Worker（deploy 脚本已合成这两步）
+npm run deploy
+```
+
+部署成功后：
+
+1. 访问 `https://waline.900198.xyz/ui/register` 注册**第一个账号**——第一个注册的自动成为管理员，后台在 `/ui/`
+2. 把 Worker 根地址（不带 `/ui/`）填进仓库根目录 `.env`：
+
+   ```env
+   VITE_WALINE_SERVER_URL = "https://waline.900198.xyz"
+   ```
+
+3. 重启本地 dev，或直接推送让站点重新部署
+
+## 日常维护
+
+| 要做的事 | 命令 |
+|---|---|
+| 改后端代码后重新发布 | `npm run deploy` |
+| 本地调试（带本地 D1） | `npm run db:migrate:local` 后 `npm run dev` |
+| 看线上日志 | `npx wrangler tail` |
+| 改密钥 | `npm run secret` |
+
+本地调试时前端可以指到 `http://127.0.0.1:5199`（`VITE_WALINE_SERVER_URL` 临时改，别提交）。
+`waline/.dev.vars` 里已预置一个随机生成的**仅本地用**密钥，不要当成线上 `JWT_TOKEN`。
+
+## 注意事项
+
+- **`SECURE_DOMAINS` 是精确匹配**，子域不会自动覆盖。`wrangler.toml` 里已经把 `900198.xyz`、`www.900198.xyz`、`waline.900198.xyz` 和本地调试地址都列上了。加新域名（比如以后换主域）记得同步这里，否则接口一律 403。
+- **`JWT_TOKEN` 不能丢**：它是管理员登录的签名密钥，换了所有人登录态失效。写在 `wrangler.toml` 里会被提交到 git，所以只用 `npm run secret`（Secret）方式存。
+- `routes` 里配了 `custom_domain = true`，部署时会自动把 `waline.900198.xyz` 绑到这个 Worker 并建好 DNS。只想先用 `*.workers.dev` 测试就把那一行注释掉。
+- 依赖走官方源（`waline/.npmrc`），因为 npmmirror 镜像还没同步 `@waline/worker`，用镜像会 404。
+- 免费额度：D1 5 GB 存储 / 500 万行读取/天 / 10 万行写入/天，Workers 10 万请求/天；超额直接报错，不会产生费用。

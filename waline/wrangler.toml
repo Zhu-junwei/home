@@ -1,0 +1,32 @@
+# Waline 留言板后端
+# 上游：https://github.com/walinejs/cloudflare-starter
+# 部署流程见同目录 README.md
+
+name = "waline"
+main = "index.js"
+compatibility_date = "2026-09-30"
+
+# ---- 路由：部署时自动把 waline.900198.xyz 绑到这个 Worker ----
+# 如果只想先用 *-waline.*.workers.dev 临时测试，把下面两行注释掉即可
+routes = [{ pattern = "waline.900198.xyz", custom_domain = true }]
+
+# ---- D1 数据库：评论存放处 ----
+# database_id 需要先执行 `npm run db:create`（或面板里新建 D1），把返回的 id 填到下面
+[[d1_databases]]
+binding = "DB"
+database_name = "waline"
+database_id = "e61f3ff2-d778-4c5f-8f77-a7eab7e2c9cf"
+migrations_dir = "node_modules/@waline/worker/migrations"
+
+# ---- 非敏感配置 ----
+[vars]
+# 只允许这些来源调用接口，防止别人拿你的服务端做自己的留言板。
+# 注意：Waline 是「精确匹配」，子域不会自动包含，所以必须把 waline 自己
+# （/ui/ 后台调用接口时会带上它自己的域名）也列进去，否则后台会 403。
+SECURE_DOMAINS = "900198.xyz,www.900198.xyz,waline.900198.xyz,localhost,127.0.0.1"
+SITE_NAME = "遗站"
+SITE_URL = "https://900198.xyz"
+
+# ---- 敏感配置 ----
+# JWT_TOKEN 不在文件里写，用 `npm run secret` 或面板 Settings → Variables and Secrets 添加
+# 本地调试时写在 waline/.dev.vars（已被 git 忽略，格式见 .dev.vars.example）
