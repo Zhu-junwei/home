@@ -5,24 +5,10 @@
         <div class="guestbook-panel" role="dialog" aria-modal="true" aria-label="留言板">
           <!-- 标题栏 -->
           <header class="gb-head">
-            <a
-              class="gb-owner"
-              :href="ownerGithubUrl"
-              target="_blank"
-              rel="noreferrer"
-              :title="`${ownerName} 的 GitHub`"
-              :aria-label="`${ownerName} 的 GitHub 主页`"
-            >
-              <img
-                v-if="!avatarFailed"
-                class="gb-avatar"
-                :src="avatarUrl"
-                :alt="ownerName"
-                referrerpolicy="no-referrer"
-                @error="avatarFailed = true"
-              />
-              <span v-else class="gb-avatar gb-avatar--fallback">{{ ownerInitial }}</span>
-            </a>
+            <!-- 留言板和 GitHub 无关，用书写气泡符号代替头像，也不做外链 -->
+            <span class="gb-icon" aria-hidden="true">
+              <CommentOne theme="outline" size="21" fill="currentColor" :stroke-width="3" />
+            </span>
             <div class="gb-head-text">
               <div class="gb-title">留言板</div>
             </div>
@@ -73,25 +59,18 @@
 
 <script setup>
 import CloseSmall from "@icon-park/vue-next/es/icons/CloseSmall";
+import CommentOne from "@icon-park/vue-next/es/icons/CommentOne";
 import { mainStore } from "@/store";
 
 const store = mainStore();
 const walineHost = ref(null);
 const initError = ref("");
-const avatarFailed = ref(false);
 
 // 整站共用一个留言线程，path 固定，避免路由变化导致评论"消失"
 const THREAD_PATH = "/guestbook";
 
 // Waline 服务端地址：留空时展示配置指引，不影响面板本身可用
 const serverURL = (import.meta.env.VITE_WALINE_SERVER_URL || "").replace(/\/+$/, "");
-
-const ownerGithub = import.meta.env.VITE_SITE_GITHUB || "Zhu-junwei";
-const ownerGithubUrl = `https://github.com/${ownerGithub}`;
-const ownerName = import.meta.env.VITE_SITE_AUTHOR || ownerGithub;
-const ownerInitial = (ownerName || ownerGithub).charAt(0).toUpperCase();
-const avatarUrl =
-  import.meta.env.VITE_SITE_AVATAR || `https://github.com/${ownerGithub}.png?size=96`;
 
 // 只看留言本身：不额外抓取计数，避免和 Waline 自己的列表打架
 let walineInstance = null;
@@ -396,7 +375,7 @@ onBeforeUnmount(() => {
 
 .gb-head {
   display: flex;
-  // 头像 38px、标题行高更矮，靠 center 让三者中线对齐，标题才不会浮在头像上方
+  // 标识块 38px、标题行高更矮，靠 center 让三者中线对齐，标题才不会浮在标识上方
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -404,38 +383,23 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid rgb(255 255 255 / 8%);
   flex-shrink: 0;
 
-  .gb-owner {
+  // 不是头像，是「留言」标识：圆角方块 + 气泡线稿，和左侧社交图标的观感一致
+  .gb-icon {
     flex-shrink: 0;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 1px solid rgb(255 255 255 / 16%);
-    transition:
-      transform 0.25s,
-      border-color 0.25s;
-
-    &:hover {
-      transform: scale(1.06);
-      border-color: rgb(255 255 255 / 40%);
-    }
-  }
-
-  .gb-avatar {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .gb-avatar--fallback {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: rgb(255 255 255 / 80%);
-    background-color: rgb(255 255 255 / 12%);
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid rgb(57 159 255 / 32%);
+    background: linear-gradient(160deg, rgb(57 159 255 / 24%), rgb(57 159 255 / 8%));
+    color: rgb(191 225 255 / 95%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+
+    :deep(.i-icon) {
+      display: block;
+    }
   }
 
   .gb-head-text {
@@ -456,9 +420,10 @@ onBeforeUnmount(() => {
   @media (max-width: 720px) {
     padding: 14px 16px 12px;
 
-    .gb-owner {
+    .gb-icon {
       width: 34px;
       height: 34px;
+      border-radius: 10px;
     }
   }
 }
