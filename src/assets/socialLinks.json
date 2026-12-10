@@ -16,5 +16,11 @@
     "icon": "/images/icon/email.png",
     "tip": "来封 Email ~",
     "url": "mailto:zjw@900198.xyz"
+  },
+  {
+    "name": "留言板",
+    "icon": "/images/icon/comment.svg",
+    "tip": "就在这里留句话吧",
+    "url": "#guestbook"
   }
 ]

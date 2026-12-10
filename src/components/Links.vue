@@ -18,12 +18,7 @@
               <div
                 class="item cards"
                 :style="index < 3 ? 'margin-bottom: 20px' : null"
-                :role="item.link === GUESTBOOK_LINK ? 'button' : null"
-                :tabindex="item.link === GUESTBOOK_LINK ? 0 : null"
-                :aria-label="item.link === GUESTBOOK_LINK ? '打开留言板' : null"
                 @click="jumpLink(item)"
-                @keydown.enter.prevent="item.link === GUESTBOOK_LINK && jumpLink(item)"
-                @keydown.space.prevent="item.link === GUESTBOOK_LINK && jumpLink(item)"
               >
                 <Icon size="26">
                   <img
@@ -73,7 +68,6 @@
 import { Icon } from "@vicons/utils";
 import Envelope from "@vicons/fa/Envelope";
 import Inbox from "@vicons/fa/Inbox";
-import CommentDots from "@vicons/fa/CommentDots";
 import Tv from "@vicons/fa/Tv";
 import CloudDownloadAlt from "@vicons/fa/CloudDownloadAlt";
 import Database from "@vicons/fa/Database";
@@ -86,14 +80,10 @@ import "element-plus/es/components/row/style/css";
 import "element-plus/es/components/col/style/css";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper/modules";
-import { mainStore } from "@/store";
 
 const CACHE_KEY = "home_site_links_cache_v1";
 const MAIL_WEBSITE_CONFIG_URL = "https://mail.900198.xyz/api/setting/websiteConfig";
 const MAIL_PUBLIC_INBOX_URL = "https://mail.900198.xyz/public-inbox";
-// 留言板卡片：点一下就地弹出面板，不跳转、不开新标签页
-const GUESTBOOK_LINK = "#guestbook";
-const store = mainStore();
 const siteLinks = ref([]);
 const anonymousReceiveEnabled = ref(false);
 
@@ -107,7 +97,6 @@ const siteLinksList = computed(() => {
 
 const siteIcon = {
   Envelope,
-  CommentDots,
   Tv,
   CloudDownloadAlt,
   Database,
@@ -194,10 +183,6 @@ const isMailLink = (item) => {
 const shouldShowAnonymousInbox = (item) => anonymousReceiveEnabled.value && isMailLink(item);
 
 const jumpLink = (item) => {
-  if (item?.link === GUESTBOOK_LINK) {
-    store.guestbookOpen = true;
-    return;
-  }
   if (!item?.link) return;
   window.open(item.link, "_blank");
 };

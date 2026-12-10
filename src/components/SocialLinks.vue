@@ -6,8 +6,9 @@
           v-for="item in socialLinks"
           :key="item.name"
           :href="item.url"
-          target="_blank"
-          rel="noreferrer"
+          :target="isGuestbook(item) ? null : '_blank'"
+          :rel="isGuestbook(item) ? null : 'noreferrer'"
+          @click="onSocialClick(item, $event)"
           @mouseenter="socialTip = item.tip"
           @mouseleave="socialTip = defaultTip"
         >
@@ -23,10 +24,22 @@
 </template>
 
 <script setup>
+import { mainStore } from "@/store";
+
 const CACHE_KEY = "home_social_links_cache_v2";
 const defaultTip = "通过这里联系我吧";
 const socialTip = ref(defaultTip);
 const socialLinks = ref([]);
+const store = mainStore();
+
+// 留言板图标：点一下就地弹出面板，不跳转页面
+const GUESTBOOK_URL = "#guestbook";
+const isGuestbook = (item) => item?.url === GUESTBOOK_URL;
+const onSocialClick = (item, event) => {
+  if (!isGuestbook(item)) return;
+  event.preventDefault();
+  store.guestbookOpen = true;
+};
 
 const restoreFromCache = () => {
   try {
