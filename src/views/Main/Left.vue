@@ -16,7 +16,7 @@
         <CommentDots />
       </Icon>
       <span class="entry-title">留言板</span>
-      <span class="entry-desc">路过就留一句，不用登录</span>
+      <span class="entry-desc">路过就留一句</span>
       <Icon size="11" class="entry-arrow">
         <ChevronRight />
       </Icon>
