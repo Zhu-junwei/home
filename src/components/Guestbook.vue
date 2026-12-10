@@ -24,11 +24,7 @@
               <span v-else class="gb-avatar gb-avatar--fallback">{{ ownerInitial }}</span>
             </a>
             <div class="gb-head-text">
-              <div class="gb-title">
-                <span>留言板</span>
-                <span class="gb-anon">免登录</span>
-              </div>
-              <p class="gb-desc">{{ subline }}</p>
+              <div class="gb-title">留言板</div>
             </div>
             <button type="button" class="gb-close" aria-label="关闭留言板" @click="closeGuestbook">
               <CloseSmall theme="outline" size="22" fill="currentColor" />
@@ -36,8 +32,6 @@
           </header>
 
           <div class="gb-body">
-            <p class="gb-greeting">{{ greeting }}</p>
-
             <!-- 还没配置服务端地址：给出明确指引，避免访客看到空白 -->
             <div v-if="!serverURL" class="gb-setup">
               <p class="gb-setup-title">留言板还没接上服务端</p>
@@ -65,7 +59,6 @@ import { mainStore } from "@/store";
 const store = mainStore();
 const walineHost = ref(null);
 const initError = ref("");
-const commentCount = ref(null);
 const avatarFailed = ref(false);
 
 // 整站共用一个留言线程，path 固定，避免路由变化导致评论"消失"
@@ -81,37 +74,7 @@ const ownerInitial = (ownerName || ownerGithub).charAt(0).toUpperCase();
 const avatarUrl =
   import.meta.env.VITE_SITE_AVATAR || `https://github.com/${ownerGithub}.png?size=96`;
 
-// 每天轮换一句欢迎语，避免面板看起来太干
-const GREETINGS = [
-  "随便坐，写点什么都行。",
-  "这里没有算法，只有路过的人和留下的话。",
-  "说句晚安也可以，我都会看到。",
-  "不必长篇大论，一个字也算数。",
-];
-const greeting = GREETINGS[Math.floor(Date.now() / 86400000) % GREETINGS.length];
-
-const subline = computed(() => {
-  const base = `由 ${ownerName} 维护 · 不用登录 GitHub`;
-  if (commentCount.value === null) return `${base}，留个昵称就能说话`;
-  if (!commentCount.value) return `${base}，还没有留言，来留第一句吧`;
-  return `${base}，已有 ${commentCount.value} 条留言`;
-});
-
-// 评论区条数：服务端不可达时静默失败，只影响副标题文案
-const fetchCount = async () => {
-  if (!serverURL) return;
-  try {
-    const res = await fetch(
-      `${serverURL}/api/comment?path=${encodeURIComponent(THREAD_PATH)}&type=count`,
-    );
-    if (!res.ok) return;
-    const count = Number((await res.text()).trim());
-    if (Number.isFinite(count)) commentCount.value = count;
-  } catch {
-    // 忽略：网络异常或跨域未放行
-  }
-};
-
+// 只看留言本身：不额外抓取计数，避免和 Waline 自己的列表打架
 let walineInstance = null;
 
 // 首次打开时才加载 Waline（约 100KB），不拖慢首屏
@@ -132,7 +95,8 @@ const mountWaline = async () => {
       lang: "zh-CN",
       // 关键：禁用登录，访客只填昵称即可留言
       login: "disable",
-      meta: ["nick", "mail", "link"],
+      // 只要昵称，不要邮箱和网址
+      meta: ["nick"],
       requiredMeta: ["nick"],
       commentSorting: "latest",
       pageSize: 20,
@@ -145,8 +109,6 @@ const mountWaline = async () => {
         "https://cdn.jsdelivr.net/npm/@waline/emojis@1.1.0/bilibili",
       ],
     });
-
-    fetchCount();
   } catch (error) {
     initError.value = error?.message || "未知错误";
   }
@@ -167,7 +129,6 @@ watch(
   (open) => {
     if (!open) return;
     nextTick(mountWaline);
-    fetchCount();
   },
   { immediate: true },
 );
@@ -270,37 +231,16 @@ onBeforeUnmount(() => {
   .gb-head-text {
     min-width: 0;
     margin-right: auto;
+    display: flex;
+    align-items: center;
   }
 
   .gb-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
     font-size: 1.05rem;
     font-weight: 500;
     line-height: 1.4;
     letter-spacing: 0.5px;
     color: #f2f2f2;
-  }
-
-  .gb-anon {
-    padding: 1px 8px;
-    border-radius: 999px;
-    border: 1px solid rgb(57 159 255 / 35%);
-    background-color: rgb(57 159 255 / 14%);
-    font-size: 0.68rem;
-    font-weight: 400;
-    line-height: 1.6;
-    letter-spacing: 0.5px;
-    color: rgb(140 199 255 / 95%);
-  }
-
-  .gb-desc {
-    margin: 4px 0 0;
-    font-size: 0.74rem;
-    line-height: 1.5;
-    color: rgb(255 255 255 / 45%);
   }
 
   @media (max-width: 720px) {
@@ -309,10 +249,6 @@ onBeforeUnmount(() => {
     .gb-owner {
       width: 34px;
       height: 34px;
-    }
-
-    .gb-desc {
-      font-size: 0.7rem;
     }
   }
 }
@@ -343,15 +279,6 @@ onBeforeUnmount(() => {
   &:active {
     transform: scale(0.94);
   }
-}
-
-.gb-greeting {
-  margin: 0 0 12px;
-  padding: 0 6px;
-  font-size: 0.78rem;
-  line-height: 1.6;
-  letter-spacing: 0.2px;
-  color: rgb(255 255 255 / 42%);
 }
 
 .gb-body {

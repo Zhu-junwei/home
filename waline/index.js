@@ -12,8 +12,37 @@ import { createWalineWorker } from "@waline/worker";
 
 const app = createWalineWorker();
 
+/**
+ * 兼容层：去掉评论对象里值为 null 的 rid 字段。
+ *
+ * Waline 客户端用 `"rid" in comment` 判断一条评论是不是回复
+ * （见 @waline/client 的 applyCommentSubmission）。而 @waline/worker 0.1.0
+ * 对顶级评论返回 `rid: null`，键是存在的，于是客户端把它当成回复，
+ * 去找 objectId === null 的父评论——找不到就直接返回，结果就是
+ * 「提交成功但列表不刷新，必须手动刷新页面才看得到新评论」。
+ *
+ * 这里在 API 响应上把 null 的 rid 抹掉，客户端就会按顶级评论处理，
+ * 提交后立即插入列表。等上游修复后这段逻辑自动变成无害的空操作。
+ */
+const stripNullRid = (text) =>
+  JSON.stringify(
+    JSON.parse(text, (key, value) => (key === "rid" && value === null ? undefined : value)),
+  );
+
+const isJson = (response) =>
+  (response.headers.get("content-type") || "").includes("application/json");
+
+const withCleanHeaders = (response, body, status, statusText) => {
+  const headers = new Headers(response.headers);
+  // 正文被重新序列化了，长度和压缩信息都不再准确，交给 Workers 按实际内容处理
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+
+  return new Response(body, { status, statusText, headers });
+};
+
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     // JWT_TOKEN 既是管理员登录签名密钥，也是必填项，缺失时直接给出明确提示
     if (typeof env?.JWT_TOKEN !== "string" || env.JWT_TOKEN.trim().length < 32) {
       return new Response("Configure JWT_TOKEN as a Worker secret (at least 32 characters).", {
@@ -22,6 +51,29 @@ export default {
       });
     }
 
-    return app.fetch(request, env, ctx);
+    const response = await app.fetch(request, env, ctx);
+
+    // 只处理评论接口的 JSON 响应，其余原样返回
+    if (!new URL(request.url).pathname.includes("/api/comment")) return response;
+    if (!isJson(response) || response.status === 204 || response.status === 304) return response;
+
+    let text;
+
+    try {
+      text = await response.text();
+    } catch {
+      return response;
+    }
+
+    let body;
+
+    try {
+      body = stripNullRid(text);
+    } catch {
+      // 不是合法 JSON：按原文返回，不影响接口可用性
+      return withCleanHeaders(response, text, response.status, response.statusText);
+    }
+
+    return withCleanHeaders(response, body, response.status, response.statusText);
   },
 };
