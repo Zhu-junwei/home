@@ -38,6 +38,8 @@
           v-show="!store.backgroundShow && !store.backgroundPreviewMode && !store.setOpenState && !isCalendarMode && !isMobileCapsuleMode"
         />
       </Transition>
+      <!-- 留言板（giscus） -->
+      <Guestbook />
       <!-- 音乐播放器 -->
       <MusicPlayer v-show="!store.backgroundShow && !store.backgroundPreviewMode" />
       <!-- 歌词显示 -->
@@ -71,6 +73,7 @@ import Footer from "@/components/Footer.vue";
 import Box from "@/views/Box/index.vue";
 import MoreSet from "@/views/MoreSet/index.vue";
 import FestivalLantern from "@/components/FestivalLantern.vue";
+import Guestbook from "@/components/Guestbook.vue";
 import MusicPlayer from "@/components/MusicPlayer.vue";
 import Lyrics from "@/components/Lyrics.vue";
 import Oneko from "@/components/Oneko.vue";

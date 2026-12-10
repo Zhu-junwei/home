@@ -22,6 +22,7 @@ export const mainStore = defineStore("main", {
       mobileOpenState: false, // 移动端开启状态
       mobileFuncState: false, // 移动端功能区开启状态
       setOpenState: false, // 设置页面开启状态
+      guestbookOpen: false, // 留言板开启状态（不持久化）
       footerBlur: false, // 底栏模糊
       musicEnabled: true, // 音乐组件开关
       musicFabVisible: true, // 悬浮球显示开关（隐藏悬浮球但不影响播放）

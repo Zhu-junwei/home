@@ -11,6 +11,7 @@ declare module '@vue/runtime-core' {
     BackgroundActionButtons: typeof import('./src/components/BackgroundActionButtons.vue')['default']
     FestivalLantern: typeof import('./src/components/FestivalLantern.vue')['default']
     Footer: typeof import('./src/components/Footer.vue')['default']
+    Guestbook: typeof import('./src/components/Guestbook.vue')['default']
     Hitokoto: typeof import('./src/components/Hitokoto.vue')['default']
     Links: typeof import('./src/components/Links.vue')['default']
     Loading: typeof import('./src/components/Loading.vue')['default']
