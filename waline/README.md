@@ -59,4 +59,5 @@ npm run deploy
 - 依赖走官方源（`waline/.npmrc`），因为 npmmirror 镜像还没同步 `@waline/worker`，用镜像会 404。
 - **表情为什么要在服务端改写**：客户端提交前会把 `:weibo_smile:` 换成 `<img class="wl-emoji" src="…">` 一整段 HTML，而服务端渲染 Markdown 用的是 markdown-it 且固定 `html: false`，标签会被转义成文字（留言里只剩 `&lt;img …&gt;`）。`index.js` 因此在写入前把这类标签还原成 `![:weibo_smile:](url)`，交给服务端正常渲染；`alt` 带冒号是为了让前端用 `img[alt^=":"]` 认出表情、按行内小图标缩放。`MARKDOWN_CONFIG` 改不动这个开关——`html: false` 写死在 spread 后面。
 - **后台那条「新版本 @waline/vercel@x.y.z 已发布」是误报，可以忽略**：面板的判断逻辑是「服务端版本号 ≠ npm 上 `@waline/vercel` 最新版」，而 Vercel 线和 Worker 线版本号各走各的（Worker 线目前是 `0.1.0`，Vercel 线是 `1.43.x`），永远对不上。`index.js` 里已经把这条提示在后台样式里隐藏；真正该看的是 `npm run update:check` 输出的 `@waline/worker` 版本。哪天 Worker 线发了新版，改 `package.json` 的版本号后重新 `npm run deploy` 即可。
+- **后台那条「Leancloud 即将停止对外服务」同样是误报**：`@waline/admin` 的渲染条件是 `user.type && (!user.storage || user.storage === "leancloud")`，Worker 线的登录用户没有 `storage` 字段，于是被当成 LeanCloud 用户。本项目的评论存在 D1（见上面的 `d1_databases`），和 LeanCloud 一点关系都没有。两条提示的容器都是 `.upgrade-tips`，`index.js` 靠链接区分（`faq.html` / `discussions/3370`）分别隐藏，不影响真正需要看的提示。
 - 免费额度：D1 5 GB 存储 / 500 万行读取/天 / 10 万行写入/天，Workers 10 万请求/天；超额直接报错，不会产生费用。

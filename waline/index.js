@@ -98,15 +98,22 @@ const withCleanHeaders = (response, body, status, statusText) => {
 };
 
 /**
- * 后台面板（/ui/）里那条「新版本 @waline/vercel@x.y.z 已发布」的提示，对我们永远是误报。
+ * 后台面板（/ui/）里两条常驻提示对我们都是噪音，这里只在 HTML 里补样式隐藏。
  *
- * 面板的升级判断写死成「服务端 x-waline-version 头 != npm 上 @waline/vercel 的最新版本」。
- * 我们跑的是 Cloudflare Worker 线（@waline/worker，版本号 0.1.0），
- * 和 Vercel 线的 1.43.x 本来就不是同一套版本号，所以它会一直提示。
- * 这里只在后台 HTML 里补一条样式，把这条特定提示隐藏掉；
- * 真正该不该升级看 @waline/worker 的版本（npm run update:check）。
+ * 1.「新版本 @waline/vercel@x.y.z 已发布」——面板的升级判断写死成
+ *    「服务端 x-waline-version 头 != npm 上 @waline/vercel 的最新版本」。
+ *    我们跑的是 Cloudflare Worker 线（@waline/worker，版本号 0.1.0），
+ *    和 Vercel 线的 1.43.x 本来就不是同一套版本号，所以它永远会提示。
+ *    真正该不该升级看 @waline/worker 的版本（npm run update:check）。
+ *
+ * 2.「Leancloud 即将停止对外服务」——后台的渲染条件是
+ *    `user.type && (!user.storage || user.storage === "leancloud")`，
+ *    Worker 线的登录用户没有 storage 字段，于是被当成 LeanCloud 用户。
+ *    我们的评论存在 D1 里，和 LeanCloud 无关，这条属于误报。
+ *
+ * 两条提示的容器都是 `.upgrade-tips`，靠各自的链接区分（faq.html / discussions/3370）。
  */
-const UI_PATCH = `<style>.upgrade-tips:has(a[href*="faq.html"]){display:none!important}</style>`;
+const UI_PATCH = `<style>.upgrade-tips:has(a[href*="faq.html"]){display:none!important}.upgrade-tips:has(a[href*="discussions/3370"]){display:none!important}</style>`;
 
 const patchAdminHtml = async (response) => {
   if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
