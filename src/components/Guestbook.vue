@@ -26,6 +26,15 @@
             <div class="gb-head-text">
               <div class="gb-title">留言板</div>
             </div>
+            <button
+              type="button"
+              class="gb-write"
+              :class="{ 'is-open': editorOpen }"
+              :aria-expanded="editorOpen"
+              @click="toggleEditor"
+            >
+              {{ editorOpen ? "收起" : "写留言" }}
+            </button>
             <button type="button" class="gb-close" aria-label="关闭留言板" @click="closeGuestbook">
               <CloseSmall theme="outline" size="22" fill="currentColor" />
             </button>
@@ -42,7 +51,12 @@
             </div>
 
             <template v-else>
-              <div ref="walineHost" class="gb-waline"></div>
+              <!-- 默认是浏览态：只看留言，点「写留言」才展开输入框 -->
+              <div
+                ref="walineHost"
+                class="gb-waline"
+                :class="{ 'gb-waline--reading': !editorOpen }"
+              ></div>
               <p v-if="initError" class="gb-error">留言组件加载失败：{{ initError }}</p>
             </template>
           </div>
@@ -76,7 +90,87 @@ const avatarUrl =
 
 // 只看留言本身：不额外抓取计数，避免和 Waline 自己的列表打架
 let walineInstance = null;
+let cardsObserver = null;
 
+// 默认浏览态：打开先看留言，点「写留言」才展开输入框
+const editorOpen = ref(false);
+
+/* ---------------- 图片上传 ---------------- */
+// 后端是 D1：一条评论就是一行，图片只能随评论以 base64 存进去，
+// 所以先在浏览器里压到 ~200KB，再交给 Waline 插进 Markdown。
+const MAX_IMAGE_BYTES = 200 * 1024;
+const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+const MAX_IMAGE_EDGE = 1440;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+const readAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("图片读取失败，换一张试试"));
+    reader.readAsDataURL(file);
+  });
+
+const loadImage = (src) =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("浏览器打不开这个图片格式"));
+    image.src = src;
+  });
+
+const base64Bytes = (dataUrl) => {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return Math.round((base64.length * 3) / 4);
+};
+
+const compressImage = async (image, mime) => {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  let scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(image.width, image.height));
+  let type = mime;
+
+  for (let round = 0; round < 6; round++) {
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    // JPEG 没有透明通道，先铺白，否则透明区域会变黑
+    if (type === "image/jpeg") {
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    let quality = 0.86;
+    for (let step = 0; step < 4; step++) {
+      const dataUrl = canvas.toDataURL(type, quality);
+      if (base64Bytes(dataUrl) <= MAX_IMAGE_BYTES) return dataUrl;
+      quality -= 0.16;
+    }
+
+    // PNG 压不动就换 JPEG 再试
+    if (type === "image/png") type = "image/jpeg";
+    else scale *= 0.72;
+  }
+
+  throw new Error("这张图压不到 200KB 以内，换张小一点的吧");
+};
+
+const uploadImage = async (file) => {
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error("只能上传 png / jpg / webp / gif 图片");
+  if (file.size > MAX_SOURCE_BYTES) throw new Error("图片太大了，请小于 12MB");
+
+  // 小图原样上传，保留 png 透明和 gif 动图
+  if (file.size <= MAX_IMAGE_BYTES) return readAsDataUrl(file);
+  if (file.type === "image/gif") throw new Error("动图请压到 200KB 以内再传");
+
+  const dataUrl = await readAsDataUrl(file);
+  const image = await loadImage(dataUrl);
+
+  return compressImage(image, file.type === "image/png" ? "image/png" : "image/jpeg");
+};
+
+/* ---------------- 挂载 Waline ---------------- */
 // 首次打开时才加载 Waline（约 100KB），不拖慢首屏
 const mountWaline = async () => {
   if (!serverURL || walineInstance || !walineHost.value) return;
@@ -102,16 +196,51 @@ const mountWaline = async () => {
       pageSize: 20,
       search: false,
       noRss: true,
-      // 默认会把图片转成 base64 存库，容易撑爆数据库，先关掉
-      imageUploader: false,
+      // 允许插图：走上面的压缩，再以 base64 随评论存进 D1
+      imageUploader: uploadImage,
       emoji: [
         "https://cdn.jsdelivr.net/npm/@waline/emojis@1.1.0/weibo",
         "https://cdn.jsdelivr.net/npm/@waline/emojis@1.1.0/bilibili",
       ],
     });
+
+    // 提交成功后 Waline 会把新留言插进列表：这里自动收起输入区，回到浏览态
+    // （init 返回时列表可能还没渲染完，所以监听整个宿主子树，而不是具体的 .wl-cards）
+    if (walineHost.value && typeof MutationObserver !== "undefined") {
+      cardsObserver = new MutationObserver((records) => {
+        if (!editorOpen.value) return;
+        const added = records.some((record) =>
+          [...record.addedNodes].some(
+            (node) =>
+              node.nodeType === 1 &&
+              (node.classList.contains("wl-card-item") || node.classList.contains("wl-card")),
+          ),
+        );
+        if (added) editorOpen.value = false;
+      });
+      cardsObserver.observe(walineHost.value, { childList: true, subtree: true });
+    }
+
+    // 浏览态下点某条留言的「回复」：Waline 是把回复写进顶部编辑器的，
+    // 编辑器收着就会没反应，这里顺手把它展开并聚焦
+    walineHost.value?.addEventListener("click", (event) => {
+      if (editorOpen.value || !event.target.closest?.(".wl-reply")) return;
+      editorOpen.value = true;
+      nextTick(() => walineHost.value?.querySelector(".wl-editor")?.focus({ preventScroll: true }));
+    });
   } catch (error) {
     initError.value = error?.message || "未知错误";
   }
+};
+
+const toggleEditor = async () => {
+  editorOpen.value = !editorOpen.value;
+  if (!editorOpen.value) return;
+
+  await nextTick();
+  const host = walineHost.value;
+  host?.querySelector(".wl-comment")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  host?.querySelector(".wl-editor")?.focus({ preventScroll: true });
 };
 
 const closeGuestbook = () => {
@@ -128,6 +257,8 @@ watch(
   () => store.guestbookOpen,
   (open) => {
     if (!open) return;
+    // 每次打开都回到浏览态，先看留言
+    editorOpen.value = false;
     nextTick(mountWaline);
   },
   { immediate: true },
@@ -143,6 +274,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
+  cardsObserver?.disconnect();
 });
 </script>
 
@@ -251,6 +383,50 @@ onBeforeUnmount(() => {
       width: 34px;
       height: 34px;
     }
+  }
+}
+
+// 「写留言」：浏览态是蓝色主线按钮，展开后变成低调的收起按钮
+.gb-write {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgb(57 159 255 / 45%);
+  border-radius: 999px;
+  background-color: rgb(57 159 255 / 16%);
+  color: #bfe1ff;
+  font-size: 0.78rem;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+
+  &:hover {
+    background-color: rgb(57 159 255 / 28%);
+    color: #fff;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &.is-open {
+    border-color: rgb(255 255 255 / 16%);
+    background-color: rgb(255 255 255 / 8%);
+    color: rgb(255 255 255 / 65%);
+
+    &:hover {
+      background-color: rgb(255 255 255 / 14%);
+      color: #fff;
+    }
+  }
+
+  @media (max-width: 720px) {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 0.74rem;
   }
 }
 
@@ -454,6 +630,20 @@ onBeforeUnmount(() => {
 
   :deep(.wl-comment) {
     background-color: transparent;
+  }
+
+  // 浏览态：整块输入区（含昵称、编辑器、工具栏）先收起来，只留留言列表
+  &.gb-waline--reading :deep(.wl-comment) {
+    display: none;
+  }
+
+  // 留言里的插图：圆角，且不超过容器宽度/一张图别占满整个面板
+  :deep(.wl-content img) {
+    max-width: 100%;
+    max-height: 320px;
+    width: auto;
+    height: auto;
+    border-radius: 8px;
   }
 
   :deep(.wl-empty) {
