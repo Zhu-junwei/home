@@ -46,6 +46,7 @@ npm run deploy
 | 本地调试（带本地 D1） | `npm run db:migrate:local` 后 `npm run dev` |
 | 看线上日志 | `npx wrangler tail` |
 | 改密钥 | `npm run secret` |
+| 看后端有没有新版本 | `npm run update:check` |
 
 本地调试时前端可以指到 `http://127.0.0.1:5199`（`VITE_WALINE_SERVER_URL` 临时改，别提交）。
 `waline/.dev.vars` 里已预置一个随机生成的**仅本地用**密钥，不要当成线上 `JWT_TOKEN`。
@@ -56,4 +57,5 @@ npm run deploy
 - **`JWT_TOKEN` 不能丢**：它是管理员登录的签名密钥，换了所有人登录态失效。写在 `wrangler.toml` 里会被提交到 git，所以只用 `npm run secret`（Secret）方式存。
 - `routes` 里配了 `custom_domain = true`，部署时会自动把 `waline.900198.xyz` 绑到这个 Worker 并建好 DNS。只想先用 `*.workers.dev` 测试就把那一行注释掉。
 - 依赖走官方源（`waline/.npmrc`），因为 npmmirror 镜像还没同步 `@waline/worker`，用镜像会 404。
+- **后台那条「新版本 @waline/vercel@x.y.z 已发布」是误报，可以忽略**：面板的判断逻辑是「服务端版本号 ≠ npm 上 `@waline/vercel` 最新版」，而 Vercel 线和 Worker 线版本号各走各的（Worker 线目前是 `0.1.0`，Vercel 线是 `1.43.x`），永远对不上。`index.js` 里已经把这条提示在后台样式里隐藏；真正该看的是 `npm run update:check` 输出的 `@waline/worker` 版本。哪天 Worker 线发了新版，改 `package.json` 的版本号后重新 `npm run deploy` 即可。
 - 免费额度：D1 5 GB 存储 / 500 万行读取/天 / 10 万行写入/天，Workers 10 万请求/天；超额直接报错，不会产生费用。

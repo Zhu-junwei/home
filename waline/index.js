@@ -41,6 +41,40 @@ const withCleanHeaders = (response, body, status, statusText) => {
   return new Response(body, { status, statusText, headers });
 };
 
+/**
+ * 后台面板（/ui/）里那条「新版本 @waline/vercel@x.y.z 已发布」的提示，对我们永远是误报。
+ *
+ * 面板的升级判断写死成「服务端 x-waline-version 头 != npm 上 @waline/vercel 的最新版本」。
+ * 我们跑的是 Cloudflare Worker 线（@waline/worker，版本号 0.1.0），
+ * 和 Vercel 线的 1.43.x 本来就不是同一套版本号，所以它会一直提示。
+ * 这里只在后台 HTML 里补一条样式，把这条特定提示隐藏掉；
+ * 真正该不该升级看 @waline/worker 的版本（npm run update:check）。
+ */
+const UI_PATCH = `<style>.upgrade-tips:has(a[href*="faq.html"]){display:none!important}</style>`;
+
+const patchAdminHtml = async (response) => {
+  if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
+
+  let html;
+
+  try {
+    html = await response.text();
+  } catch {
+    return response;
+  }
+
+  if (!html.includes("</head>")) {
+    return withCleanHeaders(response, html, response.status, response.statusText);
+  }
+
+  return withCleanHeaders(
+    response,
+    html.replace("</head>", `${UI_PATCH}</head>`),
+    response.status,
+    response.statusText,
+  );
+};
+
 export default {
   async fetch(request, env, ctx) {
     // JWT_TOKEN 既是管理员登录签名密钥，也是必填项，缺失时直接给出明确提示
@@ -51,10 +85,14 @@ export default {
       });
     }
 
+    const { pathname } = new URL(request.url);
     const response = await app.fetch(request, env, ctx);
 
+    // 后台面板：只做一次 HTML 注入，其余原样返回
+    if (/^\/ui(\/|$)/.test(pathname)) return patchAdminHtml(response);
+
     // 只处理评论接口的 JSON 响应，其余原样返回
-    if (!new URL(request.url).pathname.includes("/api/comment")) return response;
+    if (!pathname.includes("/api/comment")) return response;
     if (!isJson(response) || response.status === 204 || response.status === 304) return response;
 
     let text;

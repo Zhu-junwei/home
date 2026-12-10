@@ -187,7 +187,8 @@ onBeforeUnmount(() => {
 
 .gb-head {
   display: flex;
-  align-items: flex-start;
+  // 头像 38px、标题行高更矮，靠 center 让三者中线对齐，标题才不会浮在头像上方
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px 14px;
