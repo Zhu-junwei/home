@@ -78,26 +78,18 @@ let cardsObserver = null;
 
 // 默认浏览态：打开先看留言，点「写留言」才展开输入框
 const editorOpen = ref(false);
-// 点留言里的缩略图就地放大（base64 图片开新标签会被拦，用弹层更稳）
+// 点留言里的缩略图就地放大，不跳走页面
 const previewImage = ref("");
 
 /* ---------------- 图片上传 ---------------- */
-// 后端是 D1：一条评论就是一行，图片只能随评论以 base64 存进去。
-// D1 单行有大小上限，所以两道闸：单张压到 160KB 以内，一条留言最多 2 张，
-// 这样最坏情况一行也就 400KB 左右，不会把库撑坏。
-const MAX_IMAGE_BYTES = 160 * 1024;
-const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
-const MAX_IMAGES_PER_COMMENT = 2;
-const MAX_IMAGE_EDGE = 1440;
+// 图片存在 R2（Worker 的 /img 路由），评论正文里只留一条短链接。
+// 浏览器端仍然先压一道：手机随手拍的原图动辄好几 MB，直接上传又慢又费额度。
+// 服务端硬上限 1MB，这里把压缩目标对齐成同一个数。
+const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+const MAX_IMAGES_PER_COMMENT = 4;
+const MAX_IMAGE_EDGE = 1600;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-
-const readAsDataUrl = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("图片读取失败，换一张试试"));
-    reader.readAsDataURL(file);
-  });
 
 const loadImage = (src) =>
   new Promise((resolve, reject) => {
@@ -107,11 +99,16 @@ const loadImage = (src) =>
     image.src = src;
   });
 
-const base64Bytes = (dataUrl) => {
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  return Math.round((base64.length * 3) / 4);
-};
+const canvasToBlob = (canvas, type, quality) =>
+  new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("图片压缩失败，换一张试试"))),
+      type,
+      quality,
+    );
+  });
 
+// 逐级降质量、必要时换 JPEG / 缩边，直到落进 1MB
 const compressImage = async (image, mime) => {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
@@ -131,8 +128,8 @@ const compressImage = async (image, mime) => {
 
     let quality = 0.86;
     for (let step = 0; step < 4; step++) {
-      const dataUrl = canvas.toDataURL(type, quality);
-      if (base64Bytes(dataUrl) <= MAX_IMAGE_BYTES) return dataUrl;
+      const blob = await canvasToBlob(canvas, type, quality);
+      if (blob.size <= MAX_IMAGE_BYTES) return blob;
       quality -= 0.16;
     }
 
@@ -141,7 +138,7 @@ const compressImage = async (image, mime) => {
     else scale *= 0.72;
   }
 
-  throw new Error("这张图压不到 160KB 以内，换张小一点的吧");
+  throw new Error("这张图压不到 1MB 以内，换张小一点的吧");
 };
 
 // 已经插进编辑器的图片数量（Waline 先写占位再上传，所以占位也算一张）
@@ -150,24 +147,67 @@ const insertedImageCount = () => {
   return (value.match(/!\[[^\]]*\]\(/g) || []).length;
 };
 
+// 上传到 Worker 的 /img，拿回一条 https://<serverURL>/img/<sha256>.<ext>
+const uploadToR2 = async (blob, filename) => {
+  const form = new FormData();
+  form.append("file", blob, filename || "image");
+
+  let response;
+  try {
+    response = await fetch(`${serverURL}/img`, { method: "POST", body: form });
+  } catch {
+    throw new Error("图片上传失败，检查一下网络");
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // 网关错误时响应体不是 JSON，走下面的通用提示
+  }
+
+  if (!response.ok || !payload?.url) {
+    throw new Error(payload?.errmsg || `图片上传失败（${response.status}）`);
+  }
+
+  return payload.url;
+};
+
+// Waline 的自定义上传器：入参是 File，返回一条可直接写进 Markdown 的图片地址
 const uploadImage = async (file) => {
   if (!IMAGE_TYPES.includes(file.type)) throw new Error("只能上传 png / jpg / webp / gif 图片");
-  if (file.size > MAX_SOURCE_BYTES) throw new Error("图片太大了，请小于 8MB");
+  if (file.size > MAX_SOURCE_BYTES) throw new Error("图片太大了，请小于 12MB");
   if (insertedImageCount() >= MAX_IMAGES_PER_COMMENT) {
     throw new Error(`一条留言最多 ${MAX_IMAGES_PER_COMMENT} 张图`);
   }
 
   // 小图原样上传，保留 png 透明和 gif 动图
-  if (file.size <= MAX_IMAGE_BYTES) return readAsDataUrl(file);
-  if (file.type === "image/gif") throw new Error("动图请压到 160KB 以内再传");
+  if (file.size <= MAX_IMAGE_BYTES) return uploadToR2(file, file.name);
+  if (file.type === "image/gif") throw new Error("动图请压到 1MB 以内再传");
 
-  const dataUrl = await readAsDataUrl(file);
-  const image = await loadImage(dataUrl);
+  const objectUrl = URL.createObjectURL(file);
 
-  return compressImage(image, file.type === "image/png" ? "image/png" : "image/jpeg");
+  try {
+    const image = await loadImage(objectUrl);
+    const blob = await compressImage(image, file.type === "image/png" ? "image/png" : "image/jpeg");
+
+    return uploadToR2(blob, file.name);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 };
 
 /* ---------------- 挂载 Waline ---------------- */
+// 图片已经是真实 URL 了，给每张补上原生懒加载：滚动到附近才下载，
+// 一页里就算挂了十几张图也不会一起挤首屏
+const markLazyImages = () => {
+  walineHost.value?.querySelectorAll(".wl-content img:not([data-lazy])").forEach((image) => {
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.dataset.lazy = "1";
+  });
+};
+
 // 首次打开时才加载 Waline（约 100KB），不拖慢首屏
 const mountWaline = async () => {
   if (!serverURL || walineInstance || !walineHost.value) return;
@@ -205,14 +245,15 @@ const mountWaline = async () => {
     const uploadLabel = walineHost.value?.querySelector('label[for="wl-image-upload"]');
     if (uploadLabel) {
       uploadLabel.title = `上传图片（自动压缩到 ${Math.round(
-        MAX_IMAGE_BYTES / 1024,
-      )}KB 以内，每条最多 ${MAX_IMAGES_PER_COMMENT} 张）`;
+        MAX_IMAGE_BYTES / 1024 / 1024,
+      )}MB 以内，每条最多 ${MAX_IMAGES_PER_COMMENT} 张）`;
     }
 
     // 提交成功后 Waline 会把新留言插进列表：这里自动收起输入区，回到浏览态
     // （init 返回时列表可能还没渲染完，所以监听整个宿主子树，而不是具体的 .wl-cards）
     if (walineHost.value && typeof MutationObserver !== "undefined") {
       cardsObserver = new MutationObserver((records) => {
+        markLazyImages();
         if (!editorOpen.value) return;
         const added = records.some((record) =>
           [...record.addedNodes].some(

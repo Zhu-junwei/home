@@ -47,6 +47,35 @@ npm run deploy
 | 看线上日志            | `npx wrangler tail`                         |
 | 改密钥                | `npm run secret`                            |
 | 看后端有没有新版本    | `npm run update:check`                      |
+| 查历史 base64 图片    | `npm run migrate:images`（只预览）           |
+| 把历史图片迁到 R2     | `npm run migrate:images:apply`              |
+
+## 留言配图（R2）
+
+图片**不再**以 base64 塞进 D1 的评论正文，而是存 R2、评论里只留一条短链接
+`https://waline.900198.xyz/img/<sha256>.<ext>`。
+
+为什么改：一条 160KB 的图 base64 之后在 `comment` 字段里是 200KB 以上的纯文本，
+一页 20 条、每条 2 张，`/api/comment` 单次响应最坏能到 6MB，移动端首屏直接被拖死，
+D1 单行也有大小上限。
+
+- **桶**：`waline-img`，绑定名 `IMG`（见 `wrangler.toml`）。建桶命令：
+  `npx wrangler r2 bucket create waline-img`
+- **上传**：`POST /img`，`multipart/form-data`，字段名 `file`，返回 `{ errno: 0, url }`
+- **读取**：`GET /img/<sha256>.<ext>`，带 `Cache-Control: immutable` 与 ETag（支持 304）
+- **限制**：单张 ≤ 1MB、一条留言 ≤ 4 张，只收 png / jpg / webp / gif；
+  Content-Type 要和文件头对得上，改后缀塞脚本一律 415
+- **防滥用**：上传口校验 `Origin` / `Referer` 必须落在 `SECURE_DOMAINS` 里。
+  **换主域或加新部署域名（比如 Vercel 预览域名）时，记得同步 `wrangler.toml` 的
+  `SECURE_DOMAINS`，否则那条域名下上传会 403。**
+- **去重**：key 是图片内容的 sha256，同一张图重复上传只存一份
+- **压缩在浏览器端做**：`src/components/Guestbook.vue` 里按 1600px 长边、逐级降质量，
+  压不进 1MB 就报错让用户换图，不把几 MB 的原图怼到后端
+
+历史数据迁移用 `npm run migrate:images:apply`：脚本会扫描 `comment LIKE '%data:image/%'`
+的留言，逐张走 `/img` 上传（顺带验证上传链路），把正文里的 base64 换成 URL 再写回。
+改库前原始正文会完整备份到 `backups/images-before-<时间>.json`，同目录还有生成的
+`images-migration-<时间>.sql`，出问题照着回滚即可。脚本默认只预览，不加 `--apply` 不动数据。
 
 本地调试时前端可以指到 `http://127.0.0.1:5199`（`VITE_WALINE_SERVER_URL` 临时改，别提交）。
 `waline/.dev.vars` 里已预置一个随机生成的**仅本地用**密钥，不要当成线上 `JWT_TOKEN`。

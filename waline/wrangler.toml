@@ -18,6 +18,14 @@ database_name = "waline"
 database_id = "e61f3ff2-d778-4c5f-8f77-a7eab7e2c9cf"
 migrations_dir = "node_modules/@waline/worker/migrations"
 
+# ---- R2 存储桶：留言配图 ----
+# 建桶：wrangler r2 bucket create waline-img
+# 图片不再以 base64 塞进 D1（一行几十上百 KB，一页留言能拖到几 MB），
+# 改成存这里、评论里只留一条 /img/<sha256>.<ext> 的短链接。
+[[r2_buckets]]
+binding = "IMG"
+bucket_name = "waline-img"
+
 # ---- 非敏感配置 ----
 [vars]
 # 只允许这些来源调用接口，防止别人拿你的服务端做自己的留言板。
