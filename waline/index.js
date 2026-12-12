@@ -294,6 +294,26 @@ const serveImage = async (request, env, key) => {
   return new Response(request.method === "HEAD" ? null : object.body, { headers });
 };
 
+/**
+ * 前端在 900198.xyz，图床在 waline.900198.xyz —— 跨源。
+ * 浏览器要读到响应体就必须有 Access-Control-Allow-Origin，否则 fetch 会直接
+ * reject（控制台报 CORS，前端只能提示「检查网络」），哪怕服务端其实已经存好了图。
+ * 所以 /img 的每个响应都要过这一层，包括 4xx/5xx 那些错误 JSON。
+ */
+const addCors = (response) => {
+  const headers = new Headers(response.headers);
+
+  if (!headers.has("access-control-allow-origin")) {
+    headers.set("access-control-allow-origin", "*");
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};
+
 const handleImageRequest = async (request, env) => {
   const url = new URL(request.url);
   const cors = { "access-control-allow-origin": "*" };
@@ -315,7 +335,7 @@ const handleImageRequest = async (request, env) => {
       return jsonResponse({ errno: 405, errmsg: "Method Not Allowed" }, 405, cors);
     }
 
-    return uploadImage(request, env, url.origin);
+    return addCors(await uploadImage(request, env, url.origin));
   }
 
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -332,7 +352,7 @@ const handleImageRequest = async (request, env) => {
     return new Response("Not Found", { status: 404 });
   }
 
-  return serveImage(request, env, key);
+  return addCors(await serveImage(request, env, key));
 };
 
 export default {

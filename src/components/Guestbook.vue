@@ -155,8 +155,11 @@ const uploadToR2 = async (blob, filename) => {
   let response;
   try {
     response = await fetch(`${serverURL}/img`, { method: "POST", body: form });
-  } catch {
-    throw new Error("图片上传失败，检查一下网络");
+  } catch (error) {
+    // 走到这里通常是请求没能拿到响应（跨域被拦、断网、被扩展拦截）。
+    // 具体原因留在控制台，弹给用户的别写「检查网络」误导人。
+    console.error("[guestbook] 图片上传请求失败", error);
+    throw new Error("图片上传失败，请稍后重试");
   }
 
   let payload = null;
