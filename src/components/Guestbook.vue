@@ -298,11 +298,29 @@ const dropEscapedTagFragments = (content) => {
 // 无限生成播放器直接把页面卡死。所以这里必须排除自己插入的链接。
 const ENHANCE_LINK_RE = "a[href]:not(.gb-media-link)";
 
+// 有些直链本身没有扩展名（录音 App 复制出来的地址常见，例如
+// `https://.../2026年09月21日 21点56分新起点康复医院`），靠后缀认不出类型。
+// 这时看它前面那段被转义的标签开头：`<audio ... src="` 还是 `<video ... src="`。
+// 一条注释里的 <video>/<audio> 标签会被 markdown 转义成文字，但 URL 仍会被
+// 自动识别成链接，所以播放器能从链接旁边把类型捡回来。
+const kindFromTag = (anchor) => {
+  let prev = anchor.previousSibling;
+  while (prev && prev.nodeType === Node.TEXT_NODE && !prev.nodeValue.trim()) {
+    prev = prev.previousSibling;
+  }
+
+  const text = prev?.nodeType === Node.TEXT_NODE ? prev.nodeValue : "";
+  if (/<\s*audio\b[^<]*$/i.test(text)) return "audio";
+  if (/<\s*video\b[^<]*$/i.test(text)) return "video";
+
+  return "";
+};
+
 const enhanceMedia = () => {
   walineHost.value?.querySelectorAll(".wl-content").forEach((content) => {
     content.querySelectorAll(ENHANCE_LINK_RE).forEach((anchor) => {
       if (anchor.closest(".gb-media-box")) return;
-      const kind = mediaKindOf(anchor.getAttribute("href"));
+      const kind = mediaKindOf(anchor.getAttribute("href")) || kindFromTag(anchor);
       if (!kind) return;
       anchor.replaceWith(createPlayer(kind, anchor.href));
     });
