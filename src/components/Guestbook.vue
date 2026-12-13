@@ -263,13 +263,14 @@ const withMediaCacheTag = (href) => {
   }
 };
 
-// 一个反复踩到的事实：页面里的 <audio> 在某些手机内核上就是拉不动（点了报加载失败、
-// 或者一直灰着），而同一个地址交给手机自己的播放器却每次都放得出来。
-// 换 MIME、加 faststart、改纯英文地址、加 mp3 兜底，全都试过，还是会卡在内核这一关。
-// 所以录音不再在页内解码：只给一个「播放录音」的入口，点了直接交给系统播放器——
-// 也就是用户点「打开原音频」时那条一直能通的路。
-// 视频不在此列：视频一直在页内播得好好的，只是改成插入后再赋 src。
+// 录音在页面内播：默认只露一个「播放录音」按钮，点了才赋 src 并 play()。
+// 这样既是明确的点击目标，也把加载动作放在用户手势和「已入 DOM」之后——
+// 有些手机内核对「脚本创建、插入前就带 src」的 <audio> 会干脆不加载，控件一直灰着。
+// 万一这个内核确实放不出（试过 m4a 和 mp3 都不行），才把下面那条
+// 「用系统播放器打开」的直链亮出来，不硬把用户往新标签页里赶。
 const AUDIO_PLAY_TEXT = "播放录音";
+const AUDIO_ERROR_TEXT = "加载失败，用下面的链接打开";
+const AUDIO_FALLBACK_TEXT = "用系统播放器打开";
 
 const createPlayer = (kind, href, anchor) => {
   // 播放器会被塞进 <p> 里（Waline 的段落），所以容器用 span + display:flex：
@@ -279,17 +280,61 @@ const createPlayer = (kind, href, anchor) => {
 
   const src = withMediaCacheTag(href);
 
-  // 录音只给一个入口，不在页内解码（见文件开头的说明）。
-  // 用真实的 <a>，iOS Safari、微信和各家安卓浏览器都会把它交给自己的播放器打开。
+  // 录音：按钮 → 点了在页面内播，不跳新标签页
   if (kind === "audio") {
-    const open = document.createElement("a");
-    open.href = src;
-    open.target = "_blank";
-    open.rel = "noopener noreferrer";
-    open.className = "gb-audio-play gb-audio-open";
-    open.textContent = AUDIO_PLAY_TEXT;
-    box.append(open);
+    const player = document.createElement("audio");
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = "none"; // 点了才拉，别让一屏好几条录音一起抢带宽
+    player.className = "gb-media gb-media--audio";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "gb-audio-play";
+    trigger.textContent = AUDIO_PLAY_TEXT;
+
+    // 兜底直链：默认只是一行小字，页内播放失败时才变亮
+    const link = document.createElement("a");
+    link.href = src;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "gb-media-link";
+    link.textContent = AUDIO_FALLBACK_TEXT;
+
+    box.append(trigger, player, link);
     anchor.replaceWith(box);
+
+    // 同一段录音备了一份 mp3：万一这机器不吃 m4a，先自己换过去试，别急着报错
+    const mp3Src = src.replace(/\.m4a(?=\?|$)/i, ".mp3");
+    const hasMp3 = mp3Src !== src;
+    let triedMp3 = false;
+
+    const playFrom = (url) => {
+      player.src = url;
+      player.load();
+      const started = player.play();
+      if (started?.catch) started.catch(() => {});
+    };
+
+    trigger.addEventListener("click", () => {
+      box.classList.remove("is-error");
+      box.classList.add("is-active");
+      playFrom(src);
+    });
+
+    player.addEventListener("error", () => {
+      if (!triedMp3 && hasMp3) {
+        triedMp3 = true;
+        link.href = mp3Src;
+        playFrom(mp3Src);
+
+        return;
+      }
+
+      box.classList.remove("is-active");
+      box.classList.add("is-error");
+      trigger.textContent = AUDIO_ERROR_TEXT;
+    });
 
     return box;
   }
@@ -978,8 +1023,7 @@ onBeforeUnmount(() => {
     background-color: rgb(255 255 255 / 6%);
   }
 
-  // 录音在手机端只露这一个入口（桌面端仍是原生播放器）。
-  // 做成和按钮一样的气泡，但它是个链接：点了交给系统播放器，不在页内解码。
+  // 录音的入口按钮：点一下才开始加载并播放，不用对着灰条猜要不要点
   :deep(.gb-audio-play) {
     display: inline-flex;
     align-items: center;
@@ -1016,9 +1060,29 @@ onBeforeUnmount(() => {
     }
   }
 
-  :deep(.gb-audio-open) {
-    text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
+  // 录音在页面内播：点按钮之前不显示原生控件，避免一条没加载的灰条吓人
+  :deep(.gb-media-box--audio .gb-media) {
+    display: none;
+  }
+
+  :deep(.gb-media-box--audio.is-active .gb-media) {
+    display: block;
+  }
+
+  :deep(.gb-media-box--audio.is-active .gb-audio-play) {
+    display: none;
+  }
+
+  :deep(.gb-media-box--audio.is-error .gb-audio-play) {
+    color: #ff9a6b;
+    border-color: rgb(255 154 107 / 38%);
+  }
+
+  // 兜底直链：默认很淡，只有页内播放真的失败了才需要它
+  :deep(.gb-media-box--audio.is-error .gb-media-link) {
+    color: #62b3ff;
+    font-size: 0.75rem;
+    text-decoration: underline;
   }
 
   :deep(.gb-media-link) {
