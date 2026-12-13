@@ -263,19 +263,29 @@ const withMediaCacheTag = (href) => {
   }
 };
 
-const createPlayer = (kind, href) => {
+// 手机浏览器（iOS Safari、微信 X5 这类内核）对「脚本创建、插入文档之前就赋了 src」
+// 的 <audio> 经常一个字节都不去拉，原生控件就一直停在灰色未加载状态：看着像文件坏了，
+// 其实只是它没开始加载。同一地址点开能放，说明链路没问题，卡的就是这一下。
+// 所以音频不再直接摊一条原生控件，而是先给一个「播放录音」按钮：
+// 1. 有明确的点击目标，不用对着灰条猜要不要点；
+// 2. src 等元素进了 DOM、并且由用户手势再赋，绕开移动端的媒体加载限制。
+// 视频仍然是原生播放器（能点开就有画面），只是同样改成插入后再赋 src。
+const AUDIO_PLAY_TEXT = "播放录音";
+const AUDIO_ERROR_TEXT = "加载失败，点这里重试";
+
+const createPlayer = (kind, href, anchor) => {
   // 播放器会被塞进 <p> 里（Waline 的段落），所以容器用 span + display:flex：
   // 放 div 属于块级元素嵌在段落内，是最常见的非法嵌套
   const box = document.createElement("span");
-  box.className = "gb-media-box";
+  box.className = `gb-media-box gb-media-box--${kind}`;
 
   const src = withMediaCacheTag(href);
   const player = document.createElement(kind);
-  player.src = src;
   player.controls = true;
-  player.preload = "metadata";
   player.playsInline = true;
   player.className = `gb-media gb-media--${kind}`;
+  // 音频留给按钮点了再拉，这里先什么都不加载
+  player.preload = kind === "audio" ? "none" : "metadata";
 
   // 播放器下面留一条原始地址：想另存 / 换设备打开时还有入口，
   // 视频本身也不至于变成一段没法带走的流。
@@ -287,6 +297,39 @@ const createPlayer = (kind, href) => {
   link.textContent = kind === "video" ? "打开原视频" : "打开原音频";
 
   box.append(player, link);
+
+  if (kind !== "audio") {
+    anchor.replaceWith(box);
+    // 先入 DOM 再赋 src：顺序反过来，部分移动端内核会直接放弃加载
+    player.src = src;
+    player.load();
+
+    return box;
+  }
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "gb-audio-play";
+  trigger.textContent = AUDIO_PLAY_TEXT;
+  box.prepend(trigger);
+
+  trigger.addEventListener("click", () => {
+    box.classList.remove("is-error");
+    box.classList.add("is-active");
+    player.src = src;
+    player.load();
+    // 播放被拒（静音策略等）时也要把按钮放回来，别留个空条
+    const started = player.play();
+    if (started?.catch) started.catch(() => {});
+  });
+
+  player.addEventListener("error", () => {
+    box.classList.remove("is-active");
+    box.classList.add("is-error");
+    trigger.textContent = AUDIO_ERROR_TEXT;
+  });
+
+  anchor.replaceWith(box);
 
   return box;
 };
@@ -341,7 +384,7 @@ const enhanceMedia = () => {
       if (anchor.closest(".gb-media-box")) return;
       const kind = mediaKindOf(anchor.getAttribute("href")) || kindFromTag(anchor);
       if (!kind) return;
-      anchor.replaceWith(createPlayer(kind, anchor.href));
+      createPlayer(kind, anchor.href, anchor);
     });
 
     dropEscapedTagFragments(content);
@@ -948,6 +991,61 @@ onBeforeUnmount(() => {
   :deep(.gb-media--audio) {
     height: 40px;
     background-color: rgb(255 255 255 / 6%);
+  }
+
+  // 录音默认只露一个按钮：手机端原生控件在「没开始加载」时是一条灰条，
+  // 看着像坏了，也没人知道该点它。点按钮之后再放出原生播放器。
+  :deep(.gb-audio-play) {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    margin: 2px 0;
+    padding: 8px 15px;
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 999px;
+    background-color: rgb(255 255 255 / 8%);
+    color: rgb(255 255 255 / 86%);
+    font-size: 0.82rem;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease;
+
+    // 播放三角，跟着文字颜色走，别多引一个图标组件
+    &::before {
+      content: "";
+      flex: none;
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 5px 0 5px 8px;
+      border-color: transparent transparent transparent currentcolor;
+    }
+
+    &:hover {
+      background-color: rgb(255 255 255 / 14%);
+      border-color: rgb(255 255 255 / 24%);
+    }
+  }
+
+  :deep(.gb-media-box--audio .gb-media) {
+    display: none;
+  }
+
+  :deep(.gb-media-box--audio.is-active .gb-media) {
+    display: block;
+  }
+
+  :deep(.gb-media-box--audio.is-active .gb-audio-play) {
+    display: none;
+  }
+
+  :deep(.gb-media-box--audio.is-error .gb-audio-play) {
+    color: #ff9a6b;
+    border-color: rgb(255 154 107 / 38%);
   }
 
   :deep(.gb-media-link) {
