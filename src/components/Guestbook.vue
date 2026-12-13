@@ -313,17 +313,44 @@ const createPlayer = (kind, href, anchor) => {
   trigger.textContent = AUDIO_PLAY_TEXT;
   box.prepend(trigger);
 
-  trigger.addEventListener("click", () => {
-    box.classList.remove("is-error");
-    box.classList.add("is-active");
-    player.src = src;
+  // 有的手机内核会把 m4a 判成「不支持」（页面里报加载失败，同一个地址丢给系统
+  // 播放器却能放）。所以同一段录音备一份 mp3：内核不吃 m4a 就直接用 mp3，
+  // 万一还是报错，再自动换过去重试一次。
+  const mp3Src = src.replace(/\.m4a(?=\?|$)/i, ".mp3");
+  const hasMp3Fallback = mp3Src !== src;
+  const nativeM4a = Boolean(
+    player.canPlayType("audio/mp4") || player.canPlayType("audio/x-m4a"),
+  );
+  const primarySrc = nativeM4a || !hasMp3Fallback ? src : mp3Src;
+  let triedMp3 = primarySrc === mp3Src;
+
+  // 「打开原音频」跟当前实际在试的地址保持一致，别让兜底链接指向放不了的那份
+  link.href = primarySrc;
+
+  const startFrom = (url) => {
+    player.src = url;
     player.load();
     // 播放被拒（静音策略等）时也要把按钮放回来，别留个空条
     const started = player.play();
     if (started?.catch) started.catch(() => {});
+  };
+
+  trigger.addEventListener("click", () => {
+    box.classList.remove("is-error");
+    box.classList.add("is-active");
+    triedMp3 = primarySrc === mp3Src;
+    startFrom(primarySrc);
   });
 
   player.addEventListener("error", () => {
+    if (!triedMp3 && hasMp3Fallback) {
+      triedMp3 = true;
+      link.href = mp3Src;
+      startFrom(mp3Src);
+
+      return;
+    }
+
     box.classList.remove("is-active");
     box.classList.add("is-error");
     trigger.textContent = AUDIO_ERROR_TEXT;
