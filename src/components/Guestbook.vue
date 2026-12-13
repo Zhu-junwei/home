@@ -934,6 +934,16 @@ onBeforeUnmount(() => {
     outline: none;
   }
 
+  // 竖屏视频按 100% 宽铺满会被拉成扁盒子，两侧留一大片黑边，看着像“视频坏了”。
+  // 这里让宽度跟画面比例走，只受容器宽和 60vh 高限制，竖屏就窄窄一条居中。
+  :deep(.gb-media--video) {
+    align-self: center;
+    width: auto;
+    max-width: 100%;
+    max-height: 60vh;
+    background-color: #000;
+  }
+
   // audio 没有画面，给一个固定矮条，别被 max-height / 100% 撑出空白
   :deep(.gb-media--audio) {
     height: 40px;
