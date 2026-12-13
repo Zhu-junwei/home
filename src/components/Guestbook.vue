@@ -328,6 +328,9 @@ const createPlayer = (kind, href, anchor) => {
   link.href = primarySrc;
 
   const startFrom = (url) => {
+    // 兜底切换是在 error 回调里发生的，已经不在用户手势内了：先把预加载打开，
+    // 就算 play() 被静音策略拒掉，资源也会自己拉起来，用户点原生控件的播放就行
+    player.preload = "auto";
     player.src = url;
     player.load();
     // 播放被拒（静音策略等）时也要把按钮放回来，别留个空条
