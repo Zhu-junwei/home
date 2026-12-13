@@ -44,6 +44,9 @@
                 :class="{ 'gb-waline--reading': !editorOpen }"
               ></div>
               <p v-if="initError" class="gb-error">留言组件加载失败：{{ initError }}</p>
+              <p v-if="editorOpen" class="gb-media-tip">
+                音视频不用上传，直接贴一条直链就行（mp4 / webm / mp3 / m4a），会变成播放器
+              </p>
             </template>
           </div>
         </div>
@@ -211,6 +214,97 @@ const markLazyImages = () => {
   });
 };
 
+/* ---------------- 留言里的音频 / 视频 ---------------- */
+// 服务端渲染 Markdown 时固定 html:false（markdown-it），所以在留言里写
+// <video> / <audio> 标签只会被转义成一行文字，浏览器不会当成元素。
+// 这里不认标签、只认链接：正文里指向媒体文件的链接就地换成原生播放器。
+// 用法就是粘贴一条直链，或者写成 [说明](直链)，两条路都会走到这里。
+const MEDIA_KINDS = {
+  mp4: "video",
+  m4v: "video",
+  webm: "video",
+  ogv: "video",
+  mov: "video",
+  mp3: "audio",
+  m4a: "audio",
+  aac: "audio",
+  wav: "audio",
+  ogg: "audio",
+  opus: "audio",
+  flac: "audio",
+};
+
+const mediaKindOf = (href) => {
+  try {
+    const url = new URL(href, window.location.href);
+    const ext = url.pathname.split(".").pop()?.toLowerCase() || "";
+
+    return MEDIA_KINDS[ext] || "";
+  } catch {
+    return "";
+  }
+};
+
+const createPlayer = (kind, href) => {
+  // 播放器会被塞进 <p> 里（Waline 的段落），所以容器用 span + display:flex：
+  // 放 div 属于块级元素嵌在段落内，是最常见的非法嵌套
+  const box = document.createElement("span");
+  box.className = "gb-media-box";
+
+  const player = document.createElement(kind);
+  player.src = href;
+  player.controls = true;
+  player.preload = "metadata";
+  player.playsInline = true;
+  player.className = `gb-media gb-media--${kind}`;
+
+  // 播放器下面留一条原始地址：想另存 / 换设备打开时还有入口，
+  // 视频本身也不至于变成一段没法带走的流。
+  const link = document.createElement("a");
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "gb-media-link";
+  link.textContent = kind === "video" ? "打开原视频" : "打开原音频";
+
+  box.append(player, link);
+
+  return box;
+};
+
+// 历史上有人整段粘贴过 <video ...> / <audio ...> 标签：被转义后，
+// 标签残片会以纯文本散在播放器两侧（形如 `<video ... src="` 和 `"></video>`）。
+// 只在这些残片所在的段落已经有播放器时才清理，避免误删正常讨论标签的文字。
+const dropEscapedTagFragments = (content) => {
+  if (!content.querySelector(".gb-media-box")) return;
+
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+  const junk = [];
+
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const text = node.nodeValue.trim();
+    if (!text) continue;
+    if (/^<\s*(?:video|audio)\b/i.test(text) || /<\/\s*(?:video|audio)\s*>$/i.test(text)) {
+      junk.push(node);
+    }
+  }
+
+  junk.forEach((node) => node.remove());
+};
+
+const enhanceMedia = () => {
+  walineHost.value?.querySelectorAll(".wl-content").forEach((content) => {
+    content.querySelectorAll("a[href]").forEach((anchor) => {
+      const kind = mediaKindOf(anchor.getAttribute("href"));
+      if (!kind) return;
+      anchor.replaceWith(createPlayer(kind, anchor.href));
+    });
+
+    dropEscapedTagFragments(content);
+  });
+};
+
 // 首次打开时才加载 Waline（约 100KB），不拖慢首屏
 const mountWaline = async () => {
   if (!serverURL || walineInstance || !walineHost.value) return;
@@ -249,7 +343,7 @@ const mountWaline = async () => {
     if (uploadLabel) {
       uploadLabel.title = `上传图片（自动压缩到 ${Math.round(
         MAX_IMAGE_BYTES / 1024 / 1024,
-      )}MB 以内，每条最多 ${MAX_IMAGES_PER_COMMENT} 张）`;
+      )}MB 以内，每条最多 ${MAX_IMAGES_PER_COMMENT} 张；音视频请贴直链）`;
     }
 
     // 提交成功后 Waline 会把新留言插进列表：这里自动收起输入区，回到浏览态
@@ -257,6 +351,7 @@ const mountWaline = async () => {
     if (walineHost.value && typeof MutationObserver !== "undefined") {
       cardsObserver = new MutationObserver((records) => {
         markLazyImages();
+        enhanceMedia();
         if (!editorOpen.value) return;
         const added = records.some((record) =>
           [...record.addedNodes].some(
@@ -600,6 +695,14 @@ onBeforeUnmount(() => {
   color: #ff9b9b;
 }
 
+// 写留言时才出现的提示：音视频贴直链即可，不用找上传口
+.gb-media-tip {
+  margin: 12px 6px 0;
+  font-size: 0.72rem;
+  line-height: 1.7;
+  color: rgb(255 255 255 / 42%);
+}
+
 // Waline 的全部色值都来自 :root 变量，这里在容器上整体覆盖为深色玻璃风格
 .gb-waline {
   --waline-font-size: 0.84rem;
@@ -769,6 +872,40 @@ onBeforeUnmount(() => {
     vertical-align: -0.28em;
     border-radius: 0;
     background: none;
+  }
+
+  // 留言里的音视频：由正文里的直链就地换成的原生播放器
+  :deep(.gb-media-box) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 10px 0;
+  }
+
+  :deep(.gb-media) {
+    width: 100%;
+    max-height: 420px;
+    border-radius: 8px;
+    background-color: rgb(0 0 0 / 45%);
+    outline: none;
+  }
+
+  // audio 没有画面，给一个固定矮条，别被 max-height / 100% 撑出空白
+  :deep(.gb-media--audio) {
+    height: 40px;
+    background-color: rgb(255 255 255 / 6%);
+  }
+
+  :deep(.gb-media-link) {
+    font-size: 0.7rem;
+    color: rgb(255 255 255 / 42%);
+    text-decoration: none;
+
+    &:hover {
+      color: #62b3ff;
+      text-decoration: underline;
+    }
   }
 
   :deep(.wl-empty) {
