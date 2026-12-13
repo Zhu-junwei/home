@@ -245,14 +245,33 @@ const mediaKindOf = (href) => {
   }
 };
 
+// dn1 上的同名文件换过内容（HEVC 换成 H.264），但浏览器可能已经按旧的响应头
+// 把 HEVC 缓存住了，直接改内容不一定会重新拉。加一个版本参数换缓存键，
+// 只对我们自己的媒体域名生效，别去动别人的签名链接。
+const MEDIA_CACHE_TAG = "20261213";
+
+const withMediaCacheTag = (href) => {
+  try {
+    const url = new URL(href, window.location.href);
+    if (url.hostname === "dn1.900198.xyz" && !url.search) {
+      url.searchParams.set("v", MEDIA_CACHE_TAG);
+    }
+
+    return url.toString();
+  } catch {
+    return href;
+  }
+};
+
 const createPlayer = (kind, href) => {
   // 播放器会被塞进 <p> 里（Waline 的段落），所以容器用 span + display:flex：
   // 放 div 属于块级元素嵌在段落内，是最常见的非法嵌套
   const box = document.createElement("span");
   box.className = "gb-media-box";
 
+  const src = withMediaCacheTag(href);
   const player = document.createElement(kind);
-  player.src = href;
+  player.src = src;
   player.controls = true;
   player.preload = "metadata";
   player.playsInline = true;
@@ -261,7 +280,7 @@ const createPlayer = (kind, href) => {
   // 播放器下面留一条原始地址：想另存 / 换设备打开时还有入口，
   // 视频本身也不至于变成一段没法带走的流。
   const link = document.createElement("a");
-  link.href = href;
+  link.href = src;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.className = "gb-media-link";
