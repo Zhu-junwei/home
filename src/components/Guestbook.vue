@@ -293,9 +293,15 @@ const dropEscapedTagFragments = (content) => {
   junk.forEach((node) => node.remove());
 };
 
+// 注意：播放器里自己带了一条「打开原视频/原音频」的 <a>，地址同样以 .mp4/.m4a 结尾。
+// 如果把它也算进来，替换出来的新链接会在下一轮 MutationObserver 里再次被替换，
+// 无限生成播放器直接把页面卡死。所以这里必须排除自己插入的链接。
+const ENHANCE_LINK_RE = "a[href]:not(.gb-media-link)";
+
 const enhanceMedia = () => {
   walineHost.value?.querySelectorAll(".wl-content").forEach((content) => {
-    content.querySelectorAll("a[href]").forEach((anchor) => {
+    content.querySelectorAll(ENHANCE_LINK_RE).forEach((anchor) => {
+      if (anchor.closest(".gb-media-box")) return;
       const kind = mediaKindOf(anchor.getAttribute("href"));
       if (!kind) return;
       anchor.replaceWith(createPlayer(kind, anchor.href));
