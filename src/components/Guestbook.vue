@@ -626,6 +626,24 @@ onBeforeUnmount(() => {
   --waline-border: 1px solid var(--waline-border-color);
   --waline-box-shadow: none;
 
+  // 全局 * 是 user-select: none（整站更像桌面应用），但留言内容必须能选中复制，
+  // 否则想摘一条留言、地址或图片链接都做不到。这里在留言区域内重新允许选中
+  &,
+  & * {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  // 纯操作控件不留选区：按钮、表情面板、底部 Powered by 选中只会拖出一片蓝
+  :deep(.wl-btn),
+  :deep(.wl-header label),
+  :deep(.wl-emoji-popup),
+  :deep(.wl-power),
+  :deep(.wl-reaction-item) {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   :deep(.wl-panel) {
     margin: 0;
     padding: 0;
